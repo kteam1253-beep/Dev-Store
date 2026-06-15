@@ -26,6 +26,6 @@ COPY --from=builder /app/package.json ./package.json
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/server ./server
 COPY --from=builder /app/client/dist ./client/dist
-RUN npm prune --omit=dev
+RUN node -e "import('express').then(() => import('@prisma/client')).then(() => console.log('Runtime dependencies available'))"
 EXPOSE 4000
 CMD ["sh", "-c", "npm run prisma:migrate -w server && node server/src/index.js"]
