@@ -1,0 +1,38 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  background: #0f1117;
+  color: #f8fafc;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  background:
+    linear-gradient(180deg, rgba(88, 101, 242, 0.08), transparent 360px),
+    #0f1117;
+}
+
+button, input, textarea, select {
+  font: inherit;
+}
+
+.toast {
+  background: #1e1f29 !important;
+  color: #f8fafc !important;
+  border: 1px solid #353849 !important;
+}
+
+.scrollbar-thin::-webkit-scrollbar {
+  width: 8px;
+}
+
+.scrollbar-thin::-webkit-scrollbar-thumb {
+  background: #353849;
+  border-radius: 8px;
+}

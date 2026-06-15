@@ -1,0 +1,44 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: password
+          MYSQL_DATABASE: discord_dashboard
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -ppassword"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+    env:
+      DATABASE_URL: mysql://root:password@127.0.0.1:3306/discord_dashboard
+      NODE_ENV: test
+      PORT: 4000
+      CLIENT_URL: http://localhost:5173
+      API_URL: http://localhost:4000
+      JWT_SECRET: ci-secret-that-is-long-enough-for-json-web-tokens
+      COOKIE_SECRET: ci-cookie-secret
+      DISCORD_CLIENT_ID: "123"
+      DISCORD_CLIENT_SECRET: "secret"
+      DISCORD_BOT_TOKEN: "token"
+      DISCORD_REDIRECT_URI: http://localhost:4000/api/auth/discord/callback
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm install
+      - run: npm run prisma:generate
+      - run: npm run build

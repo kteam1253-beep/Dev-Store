@@ -1,0 +1,140 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id              String   @id @default(cuid())
+  discordId       String   @unique
+  username        String
+  discriminator   String?
+  avatar          String?
+  accessToken     String   @db.Text
+  refreshToken    String   @db.Text
+  tokenExpiresAt  DateTime
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  embeds          Embed[]
+  buttons         ButtonTemplate[]
+  logs            Log[]
+}
+
+model Guild {
+  id          String    @id @default(cuid())
+  discordId   String    @unique
+  name        String
+  icon        String?
+  ownerId     String?
+  botJoined   Boolean   @default(false)
+  settings    Setting?
+  embeds      Embed[]
+  buttons     ButtonTemplate[]
+  tickets     Ticket[]
+  logs        Log[]
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+model Setting {
+  id                   String   @id @default(cuid())
+  guildId              String   @unique
+  guild                Guild    @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  prefix               String   @default("!")
+  welcomeEnabled       Boolean  @default(false)
+  welcomeChannelId     String?
+  welcomeMessage       String?  @db.Text
+  leaveEnabled         Boolean  @default(false)
+  leaveChannelId       String?
+  leaveMessage         String?  @db.Text
+  autoRoleEnabled      Boolean  @default(false)
+  autoRoleIds          Json?
+  loggingEnabled       Boolean  @default(false)
+  logChannelId         String?
+  ticketsEnabled       Boolean  @default(false)
+  ticketCategoryId     String?
+  verificationEnabled  Boolean  @default(false)
+  verificationRoleId   String?
+  moderationEnabled    Boolean  @default(true)
+  muteRoleId           String?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+}
+
+model Embed {
+  id          String   @id @default(cuid())
+  guildId     String
+  guild       Guild    @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name        String
+  description String?
+  payload     Json
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([guildId])
+  @@index([userId])
+}
+
+model ButtonTemplate {
+  id        String   @id @default(cuid())
+  guildId   String
+  guild     Guild    @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  payload   Json
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([guildId])
+}
+
+model Ticket {
+  id              String       @id @default(cuid())
+  guildId         String
+  guild           Guild        @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  openerDiscordId String
+  channelId       String?      @unique
+  subject         String?
+  status          TicketStatus @default(OPEN)
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  @@index([guildId])
+}
+
+model Warning {
+  id              String   @id @default(cuid())
+  guildDiscordId  String
+  userDiscordId   String
+  moderatorId     String
+  reason          String   @db.Text
+  createdAt       DateTime @default(now())
+
+  @@index([guildDiscordId, userDiscordId])
+}
+
+model Log {
+  id        String   @id @default(cuid())
+  guildId   String?
+  guild     Guild?   @relation(fields: [guildId], references: [id], onDelete: SetNull)
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  type      String
+  message   String   @db.Text
+  metadata  Json?
+  createdAt DateTime @default(now())
+
+  @@index([guildId])
+  @@index([type])
+}
+
+enum TicketStatus {
+  OPEN
+  CLOSED
+}

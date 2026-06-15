@@ -1,0 +1,70 @@
+import { useEffect, useState } from "react";
+import { Navigate, Route, Routes } from "react-router-dom";
+import toast from "react-hot-toast";
+import Layout from "./components/Layout.jsx";
+import { api, loginUrl } from "./lib/api.js";
+import { useAppStore } from "./store/appStore.js";
+import StatusPage from "./pages/StatusPage.jsx";
+import SettingsPage from "./pages/SettingsPage.jsx";
+import EmbedBuilderPage from "./pages/EmbedBuilderPage.jsx";
+import ButtonBuilderPage from "./pages/ButtonBuilderPage.jsx";
+import SenderPage from "./pages/SenderPage.jsx";
+import TemplatesPage from "./pages/TemplatesPage.jsx";
+import LogsPage from "./pages/LogsPage.jsx";
+import TicketsPage from "./pages/TicketsPage.jsx";
+import { Button } from "./components/ui.jsx";
+
+function Login() {
+  return (
+    <div className="grid min-h-screen place-items-center p-6">
+      <div className="w-full max-w-md rounded-lg border border-discord-line bg-discord-panel p-6 shadow-glow">
+        <h1 className="text-2xl font-bold">Discord Bot Dashboard</h1>
+        <p className="mt-2 text-sm text-slate-400">Sign in with Discord to manage only the servers where you have Administrator or Manage Server permission.</p>
+        <Button className="mt-6 w-full" onClick={() => { window.location.href = loginUrl; }}>Continue with Discord</Button>
+      </div>
+    </div>
+  );
+}
+
+export default function App() {
+  const [loading, setLoading] = useState(true);
+  const { user, setUser, setGuilds } = useAppStore();
+
+  useEffect(() => {
+    const boot = async () => {
+      try {
+        const [me, guilds] = await Promise.all([api.get("/api/auth/me"), api.get("/api/guilds")]);
+        setUser(me.data);
+        setGuilds(guilds.data);
+      } catch {
+        setUser(null);
+      } finally {
+        setLoading(false);
+      }
+    };
+    boot();
+  }, [setGuilds, setUser]);
+
+  api.interceptors.response.use((response) => response, (error) => {
+    if (error.response?.status >= 500) toast.error("Something went wrong on the server.");
+    return Promise.reject(error);
+  });
+
+  if (loading) return <div className="grid min-h-screen place-items-center text-slate-300">Loading dashboard...</div>;
+
+  return (
+    <Routes>
+      <Route path="/" element={user ? <Navigate to="/dashboard" /> : <Login />} />
+      <Route path="/dashboard" element={user ? <Layout /> : <Navigate to="/" />}>
+        <Route index element={<StatusPage />} />
+        <Route path="settings" element={<SettingsPage />} />
+        <Route path="builder" element={<EmbedBuilderPage />} />
+        <Route path="buttons" element={<ButtonBuilderPage />} />
+        <Route path="send" element={<SenderPage />} />
+        <Route path="templates" element={<TemplatesPage />} />
+        <Route path="tickets" element={<TicketsPage />} />
+        <Route path="logs" element={<LogsPage />} />
+      </Route>
+    </Routes>
+  );
+}

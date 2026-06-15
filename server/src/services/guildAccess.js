@@ -1,0 +1,49 @@
+import { prisma } from "../config/prisma.js";
+import { getManageableGuilds } from "./discordApi.js";
+import { getBotClient } from "../bot/client.js";
+import { HttpError } from "../utils/http.js";
+
+export const syncUserGuilds = async (user) => {
+  const client = getBotClient();
+  const botGuildIds = new Set(client.guilds.cache.map((guild) => guild.id));
+  const guilds = await getManageableGuilds(user.accessToken, botGuildIds);
+
+  await Promise.all(
+    guilds.map((guild) =>
+      prisma.guild.upsert({
+        where: { discordId: guild.id },
+        update: {
+          name: guild.name,
+          icon: guild.icon,
+          ownerId: guild.owner ? user.discordId : undefined,
+          botJoined: botGuildIds.has(guild.id)
+        },
+        create: {
+          discordId: guild.id,
+          name: guild.name,
+          icon: guild.icon,
+          ownerId: guild.owner ? user.discordId : null,
+          botJoined: botGuildIds.has(guild.id),
+          settings: { create: {} }
+        }
+      })
+    )
+  );
+
+  return guilds;
+};
+
+export const requireManageableGuild = async (user, guildDiscordId) => {
+  const guilds = await syncUserGuilds(user);
+  const allowed = guilds.some((guild) => guild.id === guildDiscordId);
+  if (!allowed) throw new HttpError(403, "You need Administrator or Manage Server permission");
+
+  const guild = await prisma.guild.upsert({
+    where: { discordId: guildDiscordId },
+    update: {},
+    create: { discordId: guildDiscordId, name: "Unknown guild", settings: { create: {} } },
+    include: { settings: true }
+  });
+
+  return guild;
+};

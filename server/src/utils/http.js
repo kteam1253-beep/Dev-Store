@@ -1,0 +1,24 @@
+export class HttpError extends Error {
+  constructor(status, message, details) {
+    super(message);
+    this.status = status;
+    this.details = details;
+  }
+}
+
+export const asyncHandler = (fn) => (req, res, next) =>
+  Promise.resolve(fn(req, res, next)).catch(next);
+
+export const notFound = (req, res) => {
+  res.status(404).json({ message: `Route not found: ${req.method} ${req.originalUrl}` });
+};
+
+export const errorHandler = (err, req, res, _next) => {
+  const status = err.status || 500;
+  const payload = {
+    message: status === 500 ? "Internal server error" : err.message
+  };
+  if (err.details) payload.details = err.details;
+  if (process.env.NODE_ENV !== "production" && status === 500) payload.stack = err.stack;
+  res.status(status).json(payload);
+};
