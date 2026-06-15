@@ -7,9 +7,13 @@ const app = createApp();
 
 const main = async () => {
   await prisma.$connect();
-  await startBot();
+
   app.listen(env.PORT, () => {
     console.log(`API listening on port ${env.PORT}`);
+  });
+
+  startBot().catch((error) => {
+    console.error("Discord bot failed to start", error);
   });
 };
 
