@@ -12,8 +12,10 @@ WORKDIR /app
 ENV NODE_ENV=development
 RUN apk add --no-cache openssl
 COPY --from=deps /app/node_modules ./node_modules
+COPY --from=deps /app/client/node_modules ./client/node_modules
 COPY . .
 RUN npm run prisma:generate
+RUN test -x client/node_modules/.bin/vite
 RUN npm run build -w client
 
 FROM node:20-alpine AS runner
