@@ -6,15 +6,22 @@ import { startBot } from "./bot/client.js";
 const app = createApp();
 
 const main = async () => {
-  await prisma.$connect();
-
   app.listen(env.PORT, () => {
     console.log(`API listening on port ${env.PORT}`);
   });
 
-  startBot().catch((error) => {
-    console.error("Discord bot failed to start", error);
-  });
+  try {
+    await prisma.$connect();
+    console.log("Database connected");
+  } catch (error) {
+    console.error("Database connection failed", error);
+  }
+
+  startBot()
+    .then(() => console.log("Discord bot startup completed"))
+    .catch((error) => {
+      console.error("Discord bot failed to start", error);
+    });
 };
 
 main().catch((error) => {
