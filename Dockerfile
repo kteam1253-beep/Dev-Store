@@ -1,13 +1,15 @@
 FROM node:20-alpine AS deps
 WORKDIR /app
+ENV NODE_ENV=development
 RUN apk add --no-cache openssl
 COPY package*.json ./
 COPY server/package.json server/package.json
 COPY client/package.json client/package.json
-RUN npm install --include=dev
+RUN npm ci --include=dev --workspaces --include-workspace-root
 
 FROM node:20-alpine AS builder
 WORKDIR /app
+ENV NODE_ENV=development
 RUN apk add --no-cache openssl
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
