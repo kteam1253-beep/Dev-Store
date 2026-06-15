@@ -6,6 +6,8 @@ import { startBot } from "./bot/client.js";
 const app = createApp();
 
 const main = async () => {
+  console.log(`Starting API on port ${env.PORT}`);
+
   app.listen(env.PORT, () => {
     console.log(`API listening on port ${env.PORT}`);
   });

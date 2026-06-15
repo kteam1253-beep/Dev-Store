@@ -28,4 +28,4 @@ COPY --from=builder /app/server ./server
 COPY --from=builder /app/client/dist ./client/dist
 RUN npm prune --omit=dev
 EXPOSE 4000
-CMD ["sh", "-c", "npm run prisma:migrate -w server && npm run start -w server"]
+CMD ["sh", "-c", "npm run prisma:migrate -w server && node server/src/index.js"]
