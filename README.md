@@ -64,6 +64,8 @@ NODE_ENV=production
 
 Railway uses the included `Dockerfile` and runs Prisma migrations before starting the server.
 
+Latest deployment note: Railway should deploy the `main` branch from this repository.
+
 ## Project Structure
 
 ```text
