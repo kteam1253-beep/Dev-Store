@@ -1,6 +1,7 @@
 import { env } from "../config/env.js";
 import { DISCORD_API, rest } from "../config/discord.js";
 import { canManageGuild } from "../utils/discordPermissions.js";
+import { HttpError } from "../utils/http.js";
 
 const discordFetch = async (path, token, options = {}) => {
   const response = await fetch(`${DISCORD_API}${path}`, {
@@ -13,6 +14,9 @@ const discordFetch = async (path, token, options = {}) => {
   });
   if (!response.ok) {
     const text = await response.text();
+    if (response.status === 429) {
+      throw new HttpError(429, "Discord rate limit reached. Please wait a moment and try again.");
+    }
     throw new Error(`Discord API error ${response.status}: ${text}`);
   }
   return response.status === 204 ? null : response.json();

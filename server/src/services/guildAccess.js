@@ -3,10 +3,30 @@ import { getManageableGuilds } from "./discordApi.js";
 import { getBotClient } from "../bot/client.js";
 import { HttpError } from "../utils/http.js";
 
+const guildCache = new Map();
+const guildCacheTtlMs = 60 * 1000;
+
+const getCachedManageableGuilds = async (user, botGuildIds) => {
+  const cached = guildCache.get(user.id);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.guilds.map((guild) => ({
+      ...guild,
+      botJoined: botGuildIds.has(guild.id)
+    }));
+  }
+
+  const guilds = await getManageableGuilds(user.accessToken, botGuildIds);
+  guildCache.set(user.id, {
+    guilds,
+    expiresAt: Date.now() + guildCacheTtlMs
+  });
+  return guilds;
+};
+
 export const syncUserGuilds = async (user) => {
   const client = getBotClient();
   const botGuildIds = new Set(client.guilds.cache.map((guild) => guild.id));
-  const guilds = await getManageableGuilds(user.accessToken, botGuildIds);
+  const guilds = await getCachedManageableGuilds(user, botGuildIds);
 
   for (const guild of guilds) {
     try {
