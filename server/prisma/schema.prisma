@@ -63,6 +63,8 @@ model Setting {
   ticketPanelColor     String   @default("#5865F2")
   ticketPanelFooter    String?
   ticketCategories     Json?
+  ticketStaffRoleIds   Json?
+  ticketLogChannelId   String?
   verificationEnabled  Boolean  @default(false)
   verificationRoleId   String?
   moderationEnabled    Boolean  @default(true)

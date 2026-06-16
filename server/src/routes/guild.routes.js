@@ -31,11 +31,14 @@ const settingsSchema = z.object({
   ticketPanelMessage: z.string().max(2000).nullable().optional(),
   ticketPanelColor: z.string().max(20).optional(),
   ticketPanelFooter: z.string().max(120).nullable().optional(),
+  ticketStaffRoleIds: z.array(z.string()).optional(),
+  ticketLogChannelId: z.string().nullable().optional(),
   ticketCategories: z.array(z.object({
     id: z.string().max(80),
     label: z.string().min(1).max(100),
     emoji: z.string().max(32).optional().or(z.literal("")),
     description: z.string().max(100).optional().or(z.literal("")),
+    services: z.array(z.string().max(120)).max(12).optional(),
     categoryId: z.string().nullable().optional()
   })).max(25).optional(),
   verificationEnabled: z.boolean().optional(),

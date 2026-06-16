@@ -1,5 +1,7 @@
 import {
   ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
   ChannelType,
   Client,
   EmbedBuilder,
@@ -14,8 +16,19 @@ import { env } from "../config/env.js";
 import { prisma } from "../config/prisma.js";
 import { registerCommands } from "../config/discord.js";
 import { commandData } from "./commands.js";
+import { createTranscriptAttachment } from "../services/ticketTranscript.js";
 
 let client;
+const BRAND_COLOR = 0x5865f2;
+const TICKET_IDS = {
+  selectCategory: "ticket:category",
+  close: "ticket:close",
+  addMember: "ticket:add-member",
+  transcript: "ticket:transcript",
+  delete: "ticket:delete",
+  addMemberModal: "ticket:add-member-modal",
+  addMemberInput: "ticket:add-member-input"
+};
 
 const formatTemplate = (template, member) =>
   (template || "")
@@ -38,21 +51,133 @@ const normalizeChannelName = (value) =>
 const getTicketCategories = (setting) =>
   Array.isArray(setting?.ticketCategories) ? setting.ticketCategories : [];
 
+const getTicketStaffRoleIds = (setting) =>
+  Array.isArray(setting?.ticketStaffRoleIds) ? setting.ticketStaffRoleIds.filter(Boolean) : [];
+
+const getTicketOwnerId = (channel) => channel?.topic?.match(/owner:(\d+)/)?.[1] || null;
+
+const isTicketChannel = (channel) => channel?.topic?.includes("DEVCORE_TICKET");
+
+const isTicketStaff = (interaction, setting) =>
+  interaction.memberPermissions?.has(PermissionFlagsBits.ManageChannels) ||
+  getTicketStaffRoleIds(setting).some((roleId) => interaction.member?.roles?.cache?.has(roleId));
+
+const buildTicketButtons = (isClosed = false) => [
+  new ActionRowBuilder().addComponents(
+    new ButtonBuilder()
+      .setCustomId(TICKET_IDS.close)
+      .setLabel(isClosed ? "Ticket Zatvoren" : "Zatvori Ticket")
+      .setEmoji("🔒")
+      .setStyle(ButtonStyle.Secondary)
+      .setDisabled(isClosed),
+    new ButtonBuilder()
+      .setCustomId(TICKET_IDS.addMember)
+      .setLabel("Dodaj Člana")
+      .setEmoji("👥")
+      .setStyle(ButtonStyle.Primary)
+      .setDisabled(isClosed),
+    new ButtonBuilder()
+      .setCustomId(TICKET_IDS.transcript)
+      .setLabel("Transkript")
+      .setEmoji("📄")
+      .setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder()
+      .setCustomId(TICKET_IDS.delete)
+      .setLabel("Obriši Ticket")
+      .setEmoji("🗑️")
+      .setStyle(ButtonStyle.Danger)
+  )
+];
+
+const getCategoryServices = (category) => {
+  if (Array.isArray(category?.services) && category.services.length) return category.services;
+  if (category?.description) return [category.description];
+  return ["Opći zahtjev"];
+};
+
+const sendLogTranscript = async (guild, channel, setting, action, actor) => {
+  const logChannelId = setting?.ticketLogChannelId || setting?.logChannelId;
+  if (!logChannelId) return null;
+
+  const logChannel = await guild.channels.fetch(logChannelId).catch(() => null);
+  if (!logChannel?.isTextBased()) return null;
+
+  const ownerId = getTicketOwnerId(channel);
+  const attachment = await createTranscriptAttachment(channel);
+  const embed = new EmbedBuilder()
+    .setTitle(`📄 Ticket Transcript - ${action}`)
+    .setColor(BRAND_COLOR)
+    .addFields(
+      { name: "Kanal", value: `${channel.name} (${channel.id})`, inline: false },
+      { name: "Korisnik", value: ownerId ? `<@${ownerId}> (${ownerId})` : "Nepoznato", inline: true },
+      { name: "Akcija", value: action, inline: true },
+      { name: "Izvršio", value: `${actor} (${actor.id})`, inline: true }
+    )
+    .setTimestamp();
+
+  await logChannel.send({ embeds: [embed], files: [attachment] });
+  return attachment;
+};
+
 const createTicketChannel = async ({ interaction, setting, subject, details, category }) => {
   if (!setting?.ticketsEnabled) {
     await reply(interaction, "Tickets are disabled in this server.");
     return null;
   }
 
+  const existing = interaction.guild.channels.cache.find((channel) =>
+    channel.type === ChannelType.GuildText &&
+    channel.topic?.includes(`DEVCORE_TICKET owner:${interaction.user.id}`) &&
+    !channel.topic?.includes("status:closed")
+  );
+  if (existing) {
+    if (interaction.deferred) await interaction.editReply({ content: `Već imate otvoren ticket: ${existing}` });
+    else await interaction.reply({ content: `Već imate otvoren ticket: ${existing}`, ephemeral: true });
+    return null;
+  }
+
   const parent = category?.categoryId || setting.ticketCategoryId || undefined;
+  const staffRoleIds = getTicketStaffRoleIds(setting);
   const channel = await interaction.guild.channels.create({
-    name: normalizeChannelName(`ticket-${category?.label || subject || interaction.user.username}-${interaction.user.username}`),
+    name: normalizeChannelName(`ticket-${interaction.user.username}`),
     type: ChannelType.GuildText,
     parent,
-    topic: `Ticket opened by ${interaction.user.tag} (${interaction.user.id})`,
+    topic: `DEVCORE_TICKET owner:${interaction.user.id} category:${category?.id || "slash"} status:open`,
     permissionOverwrites: [
       { id: interaction.guild.id, deny: [PermissionFlagsBits.ViewChannel] },
-      { id: interaction.user.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory] }
+      {
+        id: interaction.user.id,
+        allow: [
+          PermissionFlagsBits.ViewChannel,
+          PermissionFlagsBits.SendMessages,
+          PermissionFlagsBits.ReadMessageHistory,
+          PermissionFlagsBits.AttachFiles,
+          PermissionFlagsBits.EmbedLinks
+        ]
+      },
+      ...staffRoleIds.map((roleId) => ({
+        id: roleId,
+        allow: [
+          PermissionFlagsBits.ViewChannel,
+          PermissionFlagsBits.SendMessages,
+          PermissionFlagsBits.ReadMessageHistory,
+          PermissionFlagsBits.AttachFiles,
+          PermissionFlagsBits.EmbedLinks,
+          PermissionFlagsBits.ManageMessages
+        ]
+      })),
+      {
+        id: interaction.client.user.id,
+        allow: [
+          PermissionFlagsBits.ViewChannel,
+          PermissionFlagsBits.SendMessages,
+          PermissionFlagsBits.ReadMessageHistory,
+          PermissionFlagsBits.AttachFiles,
+          PermissionFlagsBits.EmbedLinks,
+          PermissionFlagsBits.ManageChannels,
+          PermissionFlagsBits.ManageMessages
+        ]
+      }
     ]
   });
 
@@ -66,13 +191,30 @@ const createTicketChannel = async ({ interaction, setting, subject, details, cat
     }
   });
 
-  const intro = [
-    `${interaction.user}, your ticket has been opened.`,
-    category ? `Category: **${category.label}**` : null,
-    subject ? `Subject: **${subject}**` : null,
-    details ? `Details:\n${details}` : null
-  ].filter(Boolean).join("\n\n");
-  await channel.send(intro);
+  const createdAt = Math.floor(Date.now() / 1000);
+  const selectedCategory = category || { emoji: "🎫", label: subject || "Support ticket", services: ["Opći zahtjev"] };
+  const services = getCategoryServices(selectedCategory).map((item) => `• ${item}`).join("\n");
+  const embed = new EmbedBuilder()
+    .setTitle(`${selectedCategory.emoji || "🎫"} ${selectedCategory.label}`)
+    .setDescription(details || "Hvala na otvaranju ticketa. Opišite zahtjev što detaljnije: cilj projekta, rok, budžet ako postoji i sve relevantne linkove ili privitke.")
+    .setColor(BRAND_COLOR)
+    .addFields(
+      { name: "Korisnik", value: `${interaction.user} (${interaction.user.username})`, inline: true },
+      { name: "ID korisnika", value: interaction.user.id, inline: true },
+      { name: "Datum kreiranja", value: `<t:${createdAt}:F>`, inline: false },
+      { name: "Odabrana kategorija", value: `${selectedCategory.emoji || "🎫"} ${selectedCategory.label}`, inline: false },
+      { name: "Usluge", value: services, inline: false },
+      { name: "Daljnja komunikacija", value: "DEVCORE STUDIO tim će vam se javiti u ovom kanalu. Molimo pošaljite sve važne informacije u jednoj ili više poruka.", inline: false }
+    )
+    .setFooter({ text: "DEVCORE STUDIO - Coding the Future." })
+    .setTimestamp();
+
+  const staffMentions = staffRoleIds.map((roleId) => `<@&${roleId}>`).join(" ");
+  await channel.send({
+    content: `${interaction.user} ${staffMentions}`.trim(),
+    embeds: [embed],
+    components: buildTicketButtons()
+  });
   return channel;
 };
 
@@ -191,6 +333,7 @@ const handleCommand = async (interaction) => {
     if (!setting?.ticketsEnabled) return reply(interaction, "Tickets are disabled in this server.");
     const subject = interaction.options.getString("subject") || "Support ticket";
     const channel = await createTicketChannel({ interaction, setting, subject });
+    if (!channel) return;
     return reply(interaction, `Ticket created: ${channel}`);
   }
 
@@ -203,7 +346,7 @@ const handleCommand = async (interaction) => {
 };
 
 const handleTicketCategorySelect = async (interaction) => {
-  if (!interaction.isStringSelectMenu() || interaction.customId !== "ticket:category" || !interaction.guild) return false;
+  if (!interaction.isStringSelectMenu() || interaction.customId !== TICKET_IDS.selectCategory || !interaction.guild) return false;
 
   const setting = await getGuildSetting(interaction.guild.id);
   const category = getTicketCategories(setting).find((item) => item.id === interaction.values[0]);
@@ -212,48 +355,152 @@ const handleTicketCategorySelect = async (interaction) => {
     return true;
   }
 
-  const modal = new ModalBuilder()
-    .setCustomId(`ticket:create:${category.id}`)
-    .setTitle(`Ticket - ${category.label}`.slice(0, 45));
-
-  const subjectInput = new TextInputBuilder()
-    .setCustomId("subject")
-    .setLabel("Kratak naslov zahtjeva")
-    .setStyle(TextInputStyle.Short)
-    .setRequired(true)
-    .setMaxLength(100);
-
-  const detailsInput = new TextInputBuilder()
-    .setCustomId("details")
-    .setLabel("Opis zahtjeva")
-    .setStyle(TextInputStyle.Paragraph)
-    .setRequired(false)
-    .setMaxLength(1000);
-
-  modal.addComponents(
-    new ActionRowBuilder().addComponents(subjectInput),
-    new ActionRowBuilder().addComponents(detailsInput)
-  );
-  await interaction.showModal(modal);
+  await interaction.deferReply({ ephemeral: true });
+  const channel = await createTicketChannel({ interaction, setting, category, subject: category.label });
+  if (channel) await interaction.editReply({ content: `Ticket je kreiran: ${channel}` });
   return true;
 };
 
-const handleTicketModal = async (interaction) => {
-  if (!interaction.isModalSubmit() || !interaction.customId.startsWith("ticket:create:") || !interaction.guild) return false;
+const ensureTicketChannel = async (interaction) => {
+  if (isTicketChannel(interaction.channel)) return true;
+  await interaction.reply({ content: "Ova akcija se može koristiti samo u ticket kanalu.", ephemeral: true }).catch(() => undefined);
+  return false;
+};
+
+const ensureTicketStaff = async (interaction, setting) => {
+  if (isTicketStaff(interaction, setting)) return true;
+  await interaction.reply({ content: "Samo DEVCORE STUDIO staff može koristiti ovu akciju.", ephemeral: true }).catch(() => undefined);
+  return false;
+};
+
+const closeTicket = async (interaction, setting) => {
+  const ownerId = getTicketOwnerId(interaction.channel);
+  await interaction.deferReply({ ephemeral: true });
+
+  await sendLogTranscript(interaction.guild, interaction.channel, setting, "Zatvoren", interaction.user).catch((error) => {
+    console.error("Ticket transcript send failed:", error.message);
+  });
+
+  if (ownerId) {
+    await interaction.channel.permissionOverwrites.edit(ownerId, {
+      SendMessages: false,
+      AttachFiles: false
+    }).catch(() => undefined);
+
+    const member = await interaction.guild.members.fetch(ownerId).catch(() => null);
+    await member?.send({
+      embeds: [
+        new EmbedBuilder()
+          .setTitle("🔒 Ticket zatvoren")
+          .setDescription(`Vaš DEVCORE STUDIO ticket **#${interaction.channel.name}** je zatvoren. Transcript je spremljen u logove tima.`)
+          .setColor(BRAND_COLOR)
+          .setTimestamp()
+      ]
+    }).catch(() => undefined);
+  }
+
+  await prisma.ticket.updateMany({ where: { channelId: interaction.channel.id }, data: { status: "CLOSED" } });
+  await interaction.channel.setTopic(`${interaction.channel.topic || ""} status:closed`.replace("status:open", "status:closed")).catch(() => undefined);
+  await interaction.message.edit({ components: buildTicketButtons(true) }).catch(() => undefined);
+  await interaction.editReply({ content: "Ticket je zatvoren, transcript je poslan u log kanal." });
+};
+
+const sendTranscript = async (interaction, setting) => {
+  await interaction.deferReply({ ephemeral: true });
+  await sendLogTranscript(interaction.guild, interaction.channel, setting, "Ručno generiran", interaction.user);
+  await interaction.editReply({ content: "Transcript je poslan u log kanal." });
+};
+
+const deleteTicket = async (interaction, setting) => {
+  await interaction.reply({ content: "Ticket se briše za 5 sekundi. Transcript se šalje u log kanal.", ephemeral: true });
+  await sendLogTranscript(interaction.guild, interaction.channel, setting, "Obrisan", interaction.user).catch((error) => {
+    console.error("Ticket transcript before delete failed:", error.message);
+  });
+  await prisma.ticket.updateMany({ where: { channelId: interaction.channel.id }, data: { status: "CLOSED" } });
+  setTimeout(() => {
+    interaction.channel.delete(`Ticket deleted by ${interaction.user.tag}`).catch((error) => {
+      console.error("Ticket delete failed:", error.message);
+    });
+  }, 5000);
+};
+
+const showAddMemberModal = async (interaction) => {
+  const modal = new ModalBuilder()
+    .setCustomId(TICKET_IDS.addMemberModal)
+    .setTitle("Dodaj člana u ticket");
+
+  const input = new TextInputBuilder()
+    .setCustomId(TICKET_IDS.addMemberInput)
+    .setLabel("Discord ID korisnika")
+    .setPlaceholder("Primjer: 123456789012345678")
+    .setRequired(true)
+    .setStyle(TextInputStyle.Short);
+
+  modal.addComponents(new ActionRowBuilder().addComponents(input));
+  await interaction.showModal(modal);
+};
+
+const addMemberFromModal = async (interaction) => {
+  const userId = interaction.fields.getTextInputValue(TICKET_IDS.addMemberInput).trim();
+  if (!/^\d{17,20}$/.test(userId)) {
+    await interaction.reply({ content: "Unesi ispravan Discord korisnički ID.", ephemeral: true });
+    return;
+  }
+
+  const member = await interaction.guild.members.fetch(userId).catch(() => null);
+  if (!member) {
+    await interaction.reply({ content: "Korisnik nije pronađen na serveru.", ephemeral: true });
+    return;
+  }
+
+  await interaction.channel.permissionOverwrites.edit(userId, {
+    ViewChannel: true,
+    SendMessages: true,
+    ReadMessageHistory: true,
+    AttachFiles: true,
+    EmbedLinks: true
+  });
+
+  await interaction.reply({ content: `${member} je dodan u ticket.`, ephemeral: true });
+  await interaction.channel.send({
+    embeds: [
+      new EmbedBuilder()
+        .setDescription(`👥 ${member} je dodan u ticket.`)
+        .setColor(BRAND_COLOR)
+        .setTimestamp()
+    ]
+  });
+};
+
+const handleTicketButton = async (interaction) => {
+  if (!interaction.isButton() || !Object.values(TICKET_IDS).includes(interaction.customId)) return false;
+  if (![TICKET_IDS.close, TICKET_IDS.addMember, TICKET_IDS.transcript, TICKET_IDS.delete].includes(interaction.customId)) return false;
+  if (!interaction.guild) return false;
 
   const setting = await getGuildSetting(interaction.guild.id);
-  const categoryId = interaction.customId.slice("ticket:create:".length);
-  const category = getTicketCategories(setting).find((item) => item.id === categoryId);
-  const subject = interaction.fields.getTextInputValue("subject");
-  const details = interaction.fields.getTextInputValue("details");
-  const channel = await createTicketChannel({ interaction, setting, subject, details, category });
-  if (channel) await interaction.reply({ content: `Ticket created: ${channel}`, ephemeral: true });
+  if (!await ensureTicketChannel(interaction)) return true;
+
+  if (interaction.customId === TICKET_IDS.close) await closeTicket(interaction, setting);
+  if (interaction.customId === TICKET_IDS.addMember && await ensureTicketStaff(interaction, setting)) await showAddMemberModal(interaction);
+  if (interaction.customId === TICKET_IDS.transcript && await ensureTicketStaff(interaction, setting)) await sendTranscript(interaction, setting);
+  if (interaction.customId === TICKET_IDS.delete && await ensureTicketStaff(interaction, setting)) await deleteTicket(interaction, setting);
+  return true;
+};
+
+const handleAddMemberModal = async (interaction) => {
+  if (!interaction.isModalSubmit() || interaction.customId !== TICKET_IDS.addMemberModal || !interaction.guild) return false;
+
+  const setting = await getGuildSetting(interaction.guild.id);
+  if (!await ensureTicketChannel(interaction)) return true;
+  if (!await ensureTicketStaff(interaction, setting)) return true;
+  await addMemberFromModal(interaction);
   return true;
 };
 
 const handleInteraction = async (interaction) => {
   if (await handleTicketCategorySelect(interaction)) return;
-  if (await handleTicketModal(interaction)) return;
+  if (await handleTicketButton(interaction)) return;
+  if (await handleAddMemberModal(interaction)) return;
   await handleCommand(interaction);
 };
 

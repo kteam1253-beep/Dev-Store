@@ -5,7 +5,17 @@ import { api } from "../lib/api.js";
 import { useAppStore } from "../store/appStore.js";
 import { Button, Card, Empty, Input, Select, Textarea, Toggle } from "../components/ui.jsx";
 
-const defaultPanelMessage = "🚀 Dobrodošli u službeni sustav podrške.\n\nOdaberite kategoriju koja najbolje odgovara vašem zahtjevu.";
+const defaultPanelMessage = "Dobrodosli u sluzbeni sustav podrske.\n\nOdaberite kategoriju koja najbolje odgovara vasem zahtjevu.";
+
+const defaultServices = {
+  "discord-bot-development": ["Custom Discord botovi", "Moderacijski sustavi", "Ticket sustavi", "Economy i Level sustavi", "Verification sustavi", "AI botovi", "API integracije"],
+  "web-stranica": ["Poslovne web stranice", "Landing stranice", "Portfolio stranice", "E-commerce trgovine", "Web aplikacije", "SEO optimizacija"],
+  "mobilna-aplikacija": ["Android aplikacije", "iOS aplikacije", "Flutter razvoj", "UI/UX dizajn", "API integracije"],
+  "ai-automatizacija": ["AI Chatbotovi", "OpenAI integracije", "Automatizacija poslovanja", "AI asistenti", "Customer Support AI"],
+  "custom-software": ["Desktop aplikacije", "CRM sustavi", "ERP sustavi", "Poslovni alati", "Automatizacije", "Baze podataka"],
+  "zatrazi-ponudu": ["Procjena projekta", "Informacije o cijenama", "Dogovor suradnje", "Konzultacije"],
+  podrska: ["Tehnicka podrska", "Prijava bugova", "Opca pitanja", "Pomoc korisnicima"]
+};
 
 const defaultSettings = {
   ticketsEnabled: false,
@@ -16,14 +26,16 @@ const defaultSettings = {
   ticketPanelMessage: defaultPanelMessage,
   ticketPanelColor: "#5865F2",
   ticketPanelFooter: "DEVCORE STUDIO - Support System",
+  ticketStaffRoleIds: [],
+  ticketLogChannelId: "",
   ticketCategories: [
-    { id: "discord-bot-development", emoji: "🤖", label: "Discord Bot Development", description: "Botovi, komande i automatizacija", categoryId: "" },
-    { id: "web-stranica", emoji: "🌐", label: "Web Stranica", description: "Web dizajn, dashboard i frontend", categoryId: "" },
-    { id: "mobilna-aplikacija", emoji: "📱", label: "Mobilna Aplikacija", description: "iOS, Android i PWA zahtjevi", categoryId: "" },
-    { id: "ai-automatizacija", emoji: "🤖", label: "AI Automatizacija", description: "AI alati, workflow i integracije", categoryId: "" },
-    { id: "custom-software", emoji: "💻", label: "Custom Software", description: "Poseban softver po narudžbi", categoryId: "" },
-    { id: "zatrazi-ponudu", emoji: "💰", label: "Zatraži Ponudu", description: "Procjena cijene i opsega", categoryId: "" },
-    { id: "podrska", emoji: "🛠️", label: "Podrška", description: "Pitanja, problemi i održavanje", categoryId: "" }
+    { id: "discord-bot-development", emoji: "🤖", label: "Discord Bot Development", description: "Custom botovi, moderacija, ticketi, AI i API integracije.", services: defaultServices["discord-bot-development"], categoryId: "" },
+    { id: "web-stranica", emoji: "🌐", label: "Web Stranica", description: "Web stranice, landing stranice, e-commerce i SEO.", services: defaultServices["web-stranica"], categoryId: "" },
+    { id: "mobilna-aplikacija", emoji: "📱", label: "Mobilna Aplikacija", description: "Android, iOS, Flutter, UI/UX i API integracije.", services: defaultServices["mobilna-aplikacija"], categoryId: "" },
+    { id: "ai-automatizacija", emoji: "🤖", label: "AI Automatizacija", description: "AI chatbotovi, OpenAI integracije i automatizacija.", services: defaultServices["ai-automatizacija"], categoryId: "" },
+    { id: "custom-software", emoji: "💻", label: "Custom Software", description: "Desktop aplikacije, CRM, ERP, alati i baze podataka.", services: defaultServices["custom-software"], categoryId: "" },
+    { id: "zatrazi-ponudu", emoji: "💰", label: "Zatrazi Ponudu", description: "Procjena projekta, cijene, suradnja i konzultacije.", services: defaultServices["zatrazi-ponudu"], categoryId: "" },
+    { id: "podrska", emoji: "🛠️", label: "Podrska", description: "Tehnicka podrska, bugovi, pitanja i pomoc.", services: defaultServices.podrska, categoryId: "" }
   ]
 };
 
@@ -32,6 +44,7 @@ const emptyCategory = {
   emoji: "🎫",
   label: "",
   description: "",
+  services: [],
   categoryId: ""
 };
 
@@ -40,10 +53,14 @@ const makeId = (label) => {
   return slug || `ticket-${Date.now()}`;
 };
 
+const toServiceText = (services = []) => services.join("\n");
+const fromServiceText = (value) => value.split("\n").map((item) => item.trim()).filter(Boolean);
+
 export default function TicketsPage() {
   const selectedGuildId = useAppStore((state) => state.selectedGuildId);
   const [tickets, setTickets] = useState([]);
   const [channels, setChannels] = useState([]);
+  const [roles, setRoles] = useState([]);
   const [settings, setSettings] = useState(defaultSettings);
   const [categoryDraft, setCategoryDraft] = useState(null);
   const [editingIndex, setEditingIndex] = useState(null);
@@ -51,16 +68,19 @@ export default function TicketsPage() {
   const textChannels = useMemo(() => channels.filter((channel) => channel.type === 0), [channels]);
   const categories = useMemo(() => channels.filter((channel) => channel.type === 4), [channels]);
   const ticketCategories = Array.isArray(settings.ticketCategories) ? settings.ticketCategories : [];
+  const staffRoleIds = Array.isArray(settings.ticketStaffRoleIds) ? settings.ticketStaffRoleIds : [];
 
   useEffect(() => {
     if (!selectedGuildId) return;
     Promise.all([
       api.get(`/api/tickets/${selectedGuildId}`),
       api.get(`/api/guilds/${selectedGuildId}`),
-      api.get(`/api/guilds/${selectedGuildId}/channels`)
-    ]).then(([ticketRes, guildRes, channelRes]) => {
+      api.get(`/api/guilds/${selectedGuildId}/channels`),
+      api.get(`/api/guilds/${selectedGuildId}/roles`)
+    ]).then(([ticketRes, guildRes, channelRes, roleRes]) => {
       setTickets(ticketRes.data);
       setChannels(channelRes.data);
+      setRoles(roleRes.data.filter((role) => role.name !== "@everyone"));
       setSettings({ ...defaultSettings, ...(guildRes.data.settings || {}) });
     }).catch((error) => {
       toast.error(error.response?.data?.message || "Ticket settings could not be loaded");
@@ -71,7 +91,7 @@ export default function TicketsPage() {
 
   const openCategoryModal = (category = emptyCategory, index = null) => {
     setEditingIndex(index);
-    setCategoryDraft({ ...emptyCategory, ...category });
+    setCategoryDraft({ ...emptyCategory, ...category, servicesText: toServiceText(category.services || []) });
   };
 
   const saveCategory = () => {
@@ -83,8 +103,10 @@ export default function TicketsPage() {
       ...categoryDraft,
       id: categoryDraft.id || makeId(categoryDraft.label),
       label: categoryDraft.label.trim(),
-      description: categoryDraft.description.trim()
+      description: categoryDraft.description.trim(),
+      services: fromServiceText(categoryDraft.servicesText || "")
     };
+    delete nextCategory.servicesText;
     update("ticketCategories", editingIndex === null
       ? [...ticketCategories, nextCategory]
       : ticketCategories.map((category, index) => index === editingIndex ? nextCategory : category));
@@ -94,6 +116,10 @@ export default function TicketsPage() {
 
   const removeCategory = (index) => {
     update("ticketCategories", ticketCategories.filter((_, itemIndex) => itemIndex !== index));
+  };
+
+  const toggleStaffRole = (roleId, checked) => {
+    update("ticketStaffRoleIds", checked ? [...staffRoleIds, roleId] : staffRoleIds.filter((id) => id !== roleId));
   };
 
   const saveSettings = async () => {
@@ -116,7 +142,7 @@ export default function TicketsPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-2xl font-bold">Ticket System</h2>
-          <p className="text-sm text-slate-400">Create a ticket panel with dropdown categories and modal questions.</p>
+          <p className="text-sm text-slate-400">Configure the Discord ticket panel, ticket categories, staff access, logs, and channel message.</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button variant="secondary" onClick={saveSettings}>Save Settings</Button>
@@ -138,15 +164,33 @@ export default function TicketsPage() {
                 <option value="">No category</option>
                 {categories.map((channel) => <option key={channel.id} value={channel.id}>{channel.name}</option>)}
               </Select>
+              <Select label="Transcript log channel" value={settings.ticketLogChannelId || ""} onChange={(e) => update("ticketLogChannelId", e.target.value)}>
+                <option value="">Use logging channel / none</option>
+                {textChannels.map((channel) => <option key={channel.id} value={channel.id}>#{channel.name}</option>)}
+              </Select>
               <Select label="Message style" value={settings.ticketPanelMessageType || "EMBED"} onChange={(e) => update("ticketPanelMessageType", e.target.value)}>
                 <option value="EMBED">Embed message</option>
                 <option value="PLAIN">Plain message</option>
               </Select>
-              <Input label="Embed color" type="color" value={settings.ticketPanelColor || "#5865F2"} onChange={(e) => update("ticketPanelColor", e.target.value)} />
             </div>
             <Input label="Panel title" value={settings.ticketPanelTitle || ""} onChange={(e) => update("ticketPanelTitle", e.target.value)} />
             <Textarea label="Panel message" value={settings.ticketPanelMessage || ""} onChange={(e) => update("ticketPanelMessage", e.target.value)} />
-            <Input label="Footer text" value={settings.ticketPanelFooter || ""} onChange={(e) => update("ticketPanelFooter", e.target.value)} />
+            <div className="grid gap-3 md:grid-cols-2">
+              <Input label="Embed color" type="color" value={settings.ticketPanelColor || "#5865F2"} onChange={(e) => update("ticketPanelColor", e.target.value)} />
+              <Input label="Footer text" value={settings.ticketPanelFooter || ""} onChange={(e) => update("ticketPanelFooter", e.target.value)} />
+            </div>
+          </Card>
+
+          <Card className="grid gap-4">
+            <h3 className="font-semibold">Staff Roles</h3>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {roles.map((role) => (
+                <label key={role.id} className="flex items-center gap-2 rounded-md bg-[#151721] p-2 text-sm">
+                  <input type="checkbox" className="accent-discord-blurple" checked={staffRoleIds.includes(role.id)} onChange={(event) => toggleStaffRole(role.id, event.target.checked)} />
+                  {role.name}
+                </label>
+              ))}
+            </div>
           </Card>
 
           <Card className="grid gap-4">
@@ -225,6 +269,7 @@ export default function TicketsPage() {
                 <Input label="Label" value={categoryDraft.label || ""} onChange={(e) => setCategoryDraft({ ...categoryDraft, label: e.target.value, id: categoryDraft.id || makeId(e.target.value) })} />
               </div>
               <Input label="Description" value={categoryDraft.description || ""} onChange={(e) => setCategoryDraft({ ...categoryDraft, description: e.target.value })} />
+              <Textarea label="Services shown in ticket embed" value={categoryDraft.servicesText || ""} onChange={(e) => setCategoryDraft({ ...categoryDraft, servicesText: e.target.value })} />
               <Select label="Discord category for created channels" value={categoryDraft.categoryId || ""} onChange={(e) => setCategoryDraft({ ...categoryDraft, categoryId: e.target.value })}>
                 <option value="">Use default category</option>
                 {categories.map((channel) => <option key={channel.id} value={channel.id}>{channel.name}</option>)}
