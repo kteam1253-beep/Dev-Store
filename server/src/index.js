@@ -1,30 +1,14 @@
-import { execFileSync } from "node:child_process";
 import { env } from "./config/env.js";
 import { prisma } from "./config/prisma.js";
+import { ensureDatabaseSchema } from "./config/schema.js";
 import { createApp } from "./api/app.js";
 import { startBot } from "./bot/client.js";
 
 const app = createApp();
 
-const syncDatabaseSchema = () => {
-  const npxCommand = process.platform === "win32" ? "npx.cmd" : "npx";
-
-  execFileSync(
-    npxCommand,
-    ["prisma", "db", "push", "--schema", "server/prisma/schema.prisma", "--skip-generate"],
-    {
-      stdio: "inherit",
-      env: {
-        ...process.env,
-        PRISMA_HIDE_UPDATE_MESSAGE: "1"
-      }
-    }
-  );
-};
-
 const main = async () => {
   console.log("Syncing database schema");
-  syncDatabaseSchema();
+  await ensureDatabaseSchema();
 
   try {
     await prisma.$connect();
