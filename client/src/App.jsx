@@ -40,7 +40,6 @@ export default function App() {
           const guilds = await api.get("/api/guilds");
           setGuilds(guilds.data);
         } catch (error) {
-          setGuilds([]);
           toast.error(error.response?.data?.message || "Could not load your Discord servers.");
         }
       } catch {

@@ -15,6 +15,9 @@ export const notFound = (req, res) => {
 
 export const errorHandler = (err, req, res, _next) => {
   const status = err.status || 500;
+  if (status === 500) {
+    console.error(`Unhandled error for ${req.method} ${req.originalUrl}`, err);
+  }
   const payload = {
     message: status === 500 ? "Internal server error" : err.message
   };
