@@ -4,7 +4,7 @@ import { prisma } from "../config/prisma.js";
 import { requireAuth } from "../middleware/auth.js";
 import { validateBody } from "../middleware/validate.js";
 import { asyncHandler } from "../utils/http.js";
-import { syncUserGuilds, requireManageableGuild } from "../services/guildAccess.js";
+import { syncUserGuilds, requireBotGuild, requireManageableGuild } from "../services/guildAccess.js";
 import { getBotClient } from "../bot/client.js";
 import { getGuildChannels, getGuildRoles } from "../services/discordApi.js";
 
@@ -44,13 +44,13 @@ guildRouter.get("/:guildId", asyncHandler(async (req, res) => {
 }));
 
 guildRouter.get("/:guildId/channels", asyncHandler(async (req, res) => {
-  await requireManageableGuild(req.user, req.params.guildId);
+  await requireBotGuild(req.user, req.params.guildId);
   const channels = await getGuildChannels(req.params.guildId);
   res.json(channels);
 }));
 
 guildRouter.get("/:guildId/roles", asyncHandler(async (req, res) => {
-  await requireManageableGuild(req.user, req.params.guildId);
+  await requireBotGuild(req.user, req.params.guildId);
   const roles = await getGuildRoles(req.params.guildId);
   res.json(roles);
 }));

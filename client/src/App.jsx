@@ -45,10 +45,14 @@ export default function App() {
     boot();
   }, [setGuilds, setUser]);
 
-  api.interceptors.response.use((response) => response, (error) => {
-    if (error.response?.status >= 500) toast.error("Something went wrong on the server.");
-    return Promise.reject(error);
-  });
+  useEffect(() => {
+    const interceptorId = api.interceptors.response.use((response) => response, (error) => {
+      if (error.response?.status >= 500) toast.error("Something went wrong on the server.");
+      return Promise.reject(error);
+    });
+
+    return () => api.interceptors.response.eject(interceptorId);
+  }, []);
 
   if (loading) return <div className="grid min-h-screen place-items-center text-slate-300">Loading dashboard...</div>;
 

@@ -8,15 +8,28 @@ import { DiscordPreview } from "../components/DiscordPreview.jsx";
 
 export default function SenderPage() {
   const selectedGuildId = useAppStore((state) => state.selectedGuildId);
+  const selectedGuild = useAppStore((state) => state.guilds.find((guild) => guild.id === state.selectedGuildId));
   const [channels, setChannels] = useState([]);
   const [embeds, setEmbeds] = useState([]);
   const [buttons, setButtons] = useState([]);
+  const [notice, setNotice] = useState("");
   const [form, setForm] = useState({ channelId: "", embedId: "", buttonTemplateId: "", content: "" });
   const selectedEmbed = useMemo(() => embeds.find((embed) => embed.id === form.embedId), [embeds, form.embedId]);
   const selectedButtons = useMemo(() => buttons.find((button) => button.id === form.buttonTemplateId), [buttons, form.buttonTemplateId]);
 
   useEffect(() => {
     if (!selectedGuildId) return;
+
+    if (selectedGuild && !selectedGuild.botJoined) {
+      setNotice("Invite the bot to this server before sending messages.");
+      setChannels([]);
+      setEmbeds([]);
+      setButtons([]);
+      setForm((current) => ({ ...current, channelId: "", embedId: "", buttonTemplateId: "" }));
+      return;
+    }
+
+    setNotice("");
     Promise.all([
       api.get(`/api/guilds/${selectedGuildId}/channels`),
       api.get("/api/templates/embeds", { params: { guildId: selectedGuildId } }),
@@ -27,12 +40,18 @@ export default function SenderPage() {
       setEmbeds(embedRes.data);
       setButtons(buttonRes.data);
       setForm((current) => ({ ...current, channelId: current.channelId || textChannels[0]?.id || "" }));
+    }).catch((error) => {
+      setNotice(error.response?.data?.message || "Unable to load message sender data.");
     });
-  }, [selectedGuildId]);
+  }, [selectedGuild, selectedGuildId]);
 
   const send = async () => {
-    await api.post("/api/messages/send", { guildId: selectedGuildId, ...form });
-    toast.success("Message sent to Discord");
+    try {
+      await api.post("/api/messages/send", { guildId: selectedGuildId, ...form });
+      toast.success("Message sent to Discord");
+    } catch (error) {
+      toast.error(error.response?.data?.message || "Message could not be sent");
+    }
   };
 
   return (
@@ -42,6 +61,7 @@ export default function SenderPage() {
           <h2 className="text-2xl font-bold">Message Sender</h2>
           <p className="text-sm text-slate-400">Select a channel, saved embed, optional button template, and send directly.</p>
         </div>
+        {notice ? <div className="rounded-md border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-sm text-amber-100">{notice}</div> : null}
         <Select label="Channel" value={form.channelId} onChange={(e) => setForm({ ...form, channelId: e.target.value })}>
           {channels.map((channel) => <option key={channel.id} value={channel.id}>#{channel.name}</option>)}
         </Select>

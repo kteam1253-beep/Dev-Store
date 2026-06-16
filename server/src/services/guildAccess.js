@@ -47,3 +47,14 @@ export const requireManageableGuild = async (user, guildDiscordId) => {
 
   return guild;
 };
+
+export const requireBotGuild = async (user, guildDiscordId) => {
+  const guild = await requireManageableGuild(user, guildDiscordId);
+  const client = getBotClient();
+
+  if (!client.guilds.cache.has(guildDiscordId)) {
+    throw new HttpError(409, "Invite the bot to this server first");
+  }
+
+  return guild;
+};

@@ -4,7 +4,7 @@ import { prisma } from "../config/prisma.js";
 import { requireAuth } from "../middleware/auth.js";
 import { validateBody } from "../middleware/validate.js";
 import { asyncHandler, HttpError } from "../utils/http.js";
-import { requireManageableGuild } from "../services/guildAccess.js";
+import { requireBotGuild } from "../services/guildAccess.js";
 import { getBotClient } from "../bot/client.js";
 import { toDiscordComponents, toDiscordEmbeds } from "../services/embedBuilder.js";
 
@@ -20,9 +20,9 @@ const sendSchema = z.object({
 });
 
 messageRouter.post("/send", validateBody(sendSchema), asyncHandler(async (req, res) => {
-  const guild = await requireManageableGuild(req.user, req.body.guildId);
+  const guild = await requireBotGuild(req.user, req.body.guildId);
   const client = getBotClient();
-  const channel = await client.channels.fetch(req.body.channelId);
+  const channel = await client.channels.fetch(req.body.channelId).catch(() => null);
   if (!channel?.isTextBased()) throw new HttpError(400, "Selected channel is not text-based");
 
   const embed = req.body.embedId
