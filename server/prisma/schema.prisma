@@ -56,6 +56,13 @@ model Setting {
   logChannelId         String?
   ticketsEnabled       Boolean  @default(false)
   ticketCategoryId     String?
+  ticketPanelChannelId String?
+  ticketPanelMessageType String @default("EMBED")
+  ticketPanelTitle     String   @default("DEVCORE STUDIO SUPPORT")
+  ticketPanelMessage   String?  @db.Text
+  ticketPanelColor     String   @default("#5865F2")
+  ticketPanelFooter    String?
+  ticketCategories     Json?
   verificationEnabled  Boolean  @default(false)
   verificationRoleId   String?
   moderationEnabled    Boolean  @default(true)

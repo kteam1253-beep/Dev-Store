@@ -1,10 +1,14 @@
 import {
+  ActionRowBuilder,
   ChannelType,
   Client,
   EmbedBuilder,
   GatewayIntentBits,
+  ModalBuilder,
   Partials,
-  PermissionFlagsBits
+  PermissionFlagsBits,
+  TextInputBuilder,
+  TextInputStyle
 } from "discord.js";
 import { env } from "../config/env.js";
 import { prisma } from "../config/prisma.js";
@@ -26,6 +30,50 @@ const getGuildSetting = async (guildDiscordId) => {
     include: { settings: true }
   });
   return guild?.settings;
+};
+
+const normalizeChannelName = (value) =>
+  value.toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "").slice(0, 90);
+
+const getTicketCategories = (setting) =>
+  Array.isArray(setting?.ticketCategories) ? setting.ticketCategories : [];
+
+const createTicketChannel = async ({ interaction, setting, subject, details, category }) => {
+  if (!setting?.ticketsEnabled) {
+    await reply(interaction, "Tickets are disabled in this server.");
+    return null;
+  }
+
+  const parent = category?.categoryId || setting.ticketCategoryId || undefined;
+  const channel = await interaction.guild.channels.create({
+    name: normalizeChannelName(`ticket-${category?.label || subject || interaction.user.username}-${interaction.user.username}`),
+    type: ChannelType.GuildText,
+    parent,
+    topic: `Ticket opened by ${interaction.user.tag} (${interaction.user.id})`,
+    permissionOverwrites: [
+      { id: interaction.guild.id, deny: [PermissionFlagsBits.ViewChannel] },
+      { id: interaction.user.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory] }
+    ]
+  });
+
+  const guild = await prisma.guild.findUnique({ where: { discordId: interaction.guild.id } });
+  await prisma.ticket.create({
+    data: {
+      guildId: guild.id,
+      openerDiscordId: interaction.user.id,
+      channelId: channel.id,
+      subject: subject || category?.label || "Support ticket"
+    }
+  });
+
+  const intro = [
+    `${interaction.user}, your ticket has been opened.`,
+    category ? `Category: **${category.label}**` : null,
+    subject ? `Subject: **${subject}**` : null,
+    details ? `Details:\n${details}` : null
+  ].filter(Boolean).join("\n\n");
+  await channel.send(intro);
+  return channel;
 };
 
 const logAction = async (guildDiscordId, type, message, metadata = {}) => {
@@ -142,18 +190,7 @@ const handleCommand = async (interaction) => {
   if (commandName === "ticket") {
     if (!setting?.ticketsEnabled) return reply(interaction, "Tickets are disabled in this server.");
     const subject = interaction.options.getString("subject") || "Support ticket";
-    const channel = await interaction.guild.channels.create({
-      name: `ticket-${interaction.user.username}`.toLowerCase().replace(/[^a-z0-9-]/g, ""),
-      type: ChannelType.GuildText,
-      parent: setting.ticketCategoryId || undefined,
-      permissionOverwrites: [
-        { id: interaction.guild.id, deny: [PermissionFlagsBits.ViewChannel] },
-        { id: interaction.user.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages] }
-      ]
-    });
-    const guild = await prisma.guild.findUnique({ where: { discordId: interaction.guild.id } });
-    await prisma.ticket.create({ data: { guildId: guild.id, openerDiscordId: interaction.user.id, channelId: channel.id, subject } });
-    await channel.send(`${interaction.user}, your ticket has been opened: ${subject}`);
+    const channel = await createTicketChannel({ interaction, setting, subject });
     return reply(interaction, `Ticket created: ${channel}`);
   }
 
@@ -163,6 +200,61 @@ const handleCommand = async (interaction) => {
     await member.roles.add(setting.verificationRoleId);
     return reply(interaction, "You have been verified.");
   }
+};
+
+const handleTicketCategorySelect = async (interaction) => {
+  if (!interaction.isStringSelectMenu() || interaction.customId !== "ticket:category" || !interaction.guild) return false;
+
+  const setting = await getGuildSetting(interaction.guild.id);
+  const category = getTicketCategories(setting).find((item) => item.id === interaction.values[0]);
+  if (!category) {
+    await interaction.reply({ content: "This ticket category is no longer available.", ephemeral: true });
+    return true;
+  }
+
+  const modal = new ModalBuilder()
+    .setCustomId(`ticket:create:${category.id}`)
+    .setTitle(`Ticket - ${category.label}`.slice(0, 45));
+
+  const subjectInput = new TextInputBuilder()
+    .setCustomId("subject")
+    .setLabel("Kratak naslov zahtjeva")
+    .setStyle(TextInputStyle.Short)
+    .setRequired(true)
+    .setMaxLength(100);
+
+  const detailsInput = new TextInputBuilder()
+    .setCustomId("details")
+    .setLabel("Opis zahtjeva")
+    .setStyle(TextInputStyle.Paragraph)
+    .setRequired(false)
+    .setMaxLength(1000);
+
+  modal.addComponents(
+    new ActionRowBuilder().addComponents(subjectInput),
+    new ActionRowBuilder().addComponents(detailsInput)
+  );
+  await interaction.showModal(modal);
+  return true;
+};
+
+const handleTicketModal = async (interaction) => {
+  if (!interaction.isModalSubmit() || !interaction.customId.startsWith("ticket:create:") || !interaction.guild) return false;
+
+  const setting = await getGuildSetting(interaction.guild.id);
+  const categoryId = interaction.customId.slice("ticket:create:".length);
+  const category = getTicketCategories(setting).find((item) => item.id === categoryId);
+  const subject = interaction.fields.getTextInputValue("subject");
+  const details = interaction.fields.getTextInputValue("details");
+  const channel = await createTicketChannel({ interaction, setting, subject, details, category });
+  if (channel) await interaction.reply({ content: `Ticket created: ${channel}`, ephemeral: true });
+  return true;
+};
+
+const handleInteraction = async (interaction) => {
+  if (await handleTicketCategorySelect(interaction)) return;
+  if (await handleTicketModal(interaction)) return;
+  await handleCommand(interaction);
 };
 
 export const createBotClient = () => {
@@ -215,7 +307,7 @@ export const createBotClient = () => {
     }
   });
 
-  client.on("interactionCreate", handleCommand);
+  client.on("interactionCreate", handleInteraction);
   return client;
 };
 
