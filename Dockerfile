@@ -28,4 +28,4 @@ COPY --from=builder /app/server ./server
 COPY --from=builder /app/client/dist ./client/dist
 RUN node -e "import('express').then(() => import('@prisma/client')).then(() => console.log('Runtime dependencies available'))"
 EXPOSE 4000
-CMD ["sh", "-c", "npm run prisma:migrate -w server && node server/src/index.js"]
+CMD ["node", "server/src/index.js"]
