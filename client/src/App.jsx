@@ -33,9 +33,16 @@ export default function App() {
   useEffect(() => {
     const boot = async () => {
       try {
-        const [me, guilds] = await Promise.all([api.get("/api/auth/me"), api.get("/api/guilds")]);
+        const me = await api.get("/api/auth/me");
         setUser(me.data);
-        setGuilds(guilds.data);
+
+        try {
+          const guilds = await api.get("/api/guilds");
+          setGuilds(guilds.data);
+        } catch (error) {
+          setGuilds([]);
+          toast.error(error.response?.data?.message || "Could not load your Discord servers.");
+        }
       } catch {
         setUser(null);
       } finally {

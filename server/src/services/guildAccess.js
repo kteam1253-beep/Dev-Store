@@ -8,27 +8,30 @@ export const syncUserGuilds = async (user) => {
   const botGuildIds = new Set(client.guilds.cache.map((guild) => guild.id));
   const guilds = await getManageableGuilds(user.accessToken, botGuildIds);
 
-  await Promise.all(
-    guilds.map((guild) =>
-      prisma.guild.upsert({
-        where: { discordId: guild.id },
-        update: {
-          name: guild.name,
-          icon: guild.icon,
-          ownerId: guild.owner ? user.discordId : undefined,
-          botJoined: botGuildIds.has(guild.id)
-        },
-        create: {
-          discordId: guild.id,
-          name: guild.name,
-          icon: guild.icon,
-          ownerId: guild.owner ? user.discordId : null,
-          botJoined: botGuildIds.has(guild.id),
-          settings: { create: {} }
-        }
-      })
-    )
-  );
+  for (const guild of guilds) {
+    const savedGuild = await prisma.guild.upsert({
+      where: { discordId: guild.id },
+      update: {
+        name: guild.name,
+        icon: guild.icon,
+        ownerId: guild.owner ? user.discordId : undefined,
+        botJoined: botGuildIds.has(guild.id)
+      },
+      create: {
+        discordId: guild.id,
+        name: guild.name,
+        icon: guild.icon,
+        ownerId: guild.owner ? user.discordId : null,
+        botJoined: botGuildIds.has(guild.id)
+      }
+    });
+
+    await prisma.setting.upsert({
+      where: { guildId: savedGuild.id },
+      update: {},
+      create: { guildId: savedGuild.id }
+    });
+  }
 
   return guilds;
 };
@@ -41,9 +44,17 @@ export const requireManageableGuild = async (user, guildDiscordId) => {
   const guild = await prisma.guild.upsert({
     where: { discordId: guildDiscordId },
     update: {},
-    create: { discordId: guildDiscordId, name: "Unknown guild", settings: { create: {} } },
+    create: { discordId: guildDiscordId, name: "Unknown guild" },
     include: { settings: true }
   });
+
+  if (!guild.settings) {
+    guild.settings = await prisma.setting.upsert({
+      where: { guildId: guild.id },
+      update: {},
+      create: { guildId: guild.id }
+    });
+  }
 
   return guild;
 };

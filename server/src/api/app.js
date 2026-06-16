@@ -25,6 +25,11 @@ export const createApp = () => {
   app.use(express.json({ limit: "1mb" }));
   app.use(cookieParser(env.COOKIE_SECRET));
 
+  app.use("/api", (_req, res, next) => {
+    res.set("Cache-Control", "no-store");
+    next();
+  });
+
   app.use("/api/auth", authRouter);
   app.use("/api/guilds", guildRouter);
   app.use("/api/templates", templateRouter);
