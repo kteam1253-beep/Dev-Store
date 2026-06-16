@@ -9,28 +9,32 @@ export const syncUserGuilds = async (user) => {
   const guilds = await getManageableGuilds(user.accessToken, botGuildIds);
 
   for (const guild of guilds) {
-    const savedGuild = await prisma.guild.upsert({
-      where: { discordId: guild.id },
-      update: {
-        name: guild.name,
-        icon: guild.icon,
-        ownerId: guild.owner ? user.discordId : undefined,
-        botJoined: botGuildIds.has(guild.id)
-      },
-      create: {
-        discordId: guild.id,
-        name: guild.name,
-        icon: guild.icon,
-        ownerId: guild.owner ? user.discordId : null,
-        botJoined: botGuildIds.has(guild.id)
-      }
-    });
+    try {
+      const savedGuild = await prisma.guild.upsert({
+        where: { discordId: guild.id },
+        update: {
+          name: guild.name,
+          icon: guild.icon,
+          ownerId: guild.owner ? user.discordId : undefined,
+          botJoined: botGuildIds.has(guild.id)
+        },
+        create: {
+          discordId: guild.id,
+          name: guild.name,
+          icon: guild.icon,
+          ownerId: guild.owner ? user.discordId : null,
+          botJoined: botGuildIds.has(guild.id)
+        }
+      });
 
-    await prisma.setting.upsert({
-      where: { guildId: savedGuild.id },
-      update: {},
-      create: { guildId: savedGuild.id }
-    });
+      await prisma.setting.upsert({
+        where: { guildId: savedGuild.id },
+        update: {},
+        create: { guildId: savedGuild.id }
+      });
+    } catch (error) {
+      console.error(`Failed to sync guild ${guild.id}`, error);
+    }
   }
 
   return guilds;

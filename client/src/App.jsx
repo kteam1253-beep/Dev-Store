@@ -54,7 +54,9 @@ export default function App() {
 
   useEffect(() => {
     const interceptorId = api.interceptors.response.use((response) => response, (error) => {
-      if (error.response?.status >= 500) toast.error("Something went wrong on the server.");
+      if (error.response?.status >= 500) {
+        toast.error("Something went wrong on the server.", { id: "server-error" });
+      }
       return Promise.reject(error);
     });
 

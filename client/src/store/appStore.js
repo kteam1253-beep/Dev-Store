@@ -7,7 +7,9 @@ export const useAppStore = create((set) => ({
   setUser: (user) => set({ user }),
   setGuilds: (guilds) => set((state) => ({
     guilds,
-    selectedGuildId: state.selectedGuildId || guilds[0]?.id || ""
+    selectedGuildId: guilds.some((guild) => guild.id === state.selectedGuildId)
+      ? state.selectedGuildId
+      : guilds[0]?.id || ""
   })),
   selectGuild: (guildId) => {
     localStorage.setItem("selectedGuildId", guildId);
