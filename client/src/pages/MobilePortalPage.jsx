@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
-import { ArrowLeft, ArrowUpRight, ChevronRight, CircleHelp, LifeBuoy, LoaderCircle, LockKeyhole, LogOut, MessageCircle, PackageOpen, Plus, Send, Shield, Sparkles, Ticket, X } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, ChevronRight, CircleHelp, Download, LifeBuoy, LoaderCircle, LockKeyhole, LogOut, MessageCircle, PackageOpen, Plus, Send, Shield, Sparkles, Ticket, X } from "lucide-react";
 import { api } from "../lib/api.js";
 import { Button, Empty } from "../components/ui.jsx";
 
@@ -13,6 +13,9 @@ export default function MobilePortalPage() {
   const [busy, setBusy] = useState(true);
   const [failed, setFailed] = useState(false);
   const [failureMessage, setFailureMessage] = useState("");
+  const [installPrompt, setInstallPrompt] = useState(null);
+  const [showInstallHelp, setShowInstallHelp] = useState(false);
+  const [installed, setInstalled] = useState(() => window.matchMedia?.("(display-mode: standalone)").matches || window.navigator.standalone === true);
   const [tab, setTab] = useState("services");
   const [activeTicket, setActiveTicket] = useState(null);
   const [messages, setMessages] = useState([]);
@@ -41,6 +44,25 @@ export default function MobilePortalPage() {
   }, []);
 
   useEffect(() => { loadPortal(); }, [loadPortal]);
+
+  useEffect(() => {
+    const onInstallPrompt = (event) => {
+      event.preventDefault();
+      setInstallPrompt(event);
+    };
+    const onInstalled = () => {
+      setInstalled(true);
+      setInstallPrompt(null);
+      setShowInstallHelp(false);
+      toast.success("DevCore aplikacija je instalirana.");
+    };
+    window.addEventListener("beforeinstallprompt", onInstallPrompt);
+    window.addEventListener("appinstalled", onInstalled);
+    return () => {
+      window.removeEventListener("beforeinstallprompt", onInstallPrompt);
+      window.removeEventListener("appinstalled", onInstalled);
+    };
+  }, []);
 
   const loadMessages = useCallback(async (ticketId, silent = false) => {
     try {
@@ -127,11 +149,27 @@ export default function MobilePortalPage() {
     setFailed(false);
   };
 
+  const installApp = async () => {
+    if (installed) {
+      toast("Aplikacija je već instalirana.");
+      return;
+    }
+    if (!installPrompt) {
+      setShowInstallHelp(true);
+      return;
+    }
+    await installPrompt.prompt();
+    const choice = await installPrompt.userChoice;
+    setInstallPrompt(null);
+    if (choice?.outcome === "accepted") setInstalled(true);
+    else setShowInstallHelp(true);
+  };
+
   if (busy) return <div className="min-h-screen bg-[#0b0d13] px-5 py-20 text-slate-400"><div className="mx-auto grid max-w-sm justify-items-center gap-3"><LoaderCircle className="animate-spin text-indigo-300" /><p>Učitavam Discord portal…</p></div></div>;
   if (!data) return <div className="relative grid min-h-screen place-items-center overflow-hidden bg-[#0b0d13] px-5 text-white"><div className="absolute -top-32 h-96 w-96 rounded-full bg-indigo-600/20 blur-3xl" /><div className="relative w-full max-w-sm rounded-3xl border border-white/[0.08] bg-[#151824] p-7 text-center shadow-2xl"><span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-indigo-500/15 text-indigo-300"><LifeBuoy size={26} /></span><h1 className="mt-5 text-2xl font-semibold">DevCore portal</h1><p className="mt-2 text-sm leading-6 text-slate-400">Prijavi se Discord računom. Pristup i sadržaj određuju role na našem Discord serveru.</p>{failed && <p className="mt-4 rounded-xl border border-rose-400/15 bg-rose-400/[0.06] p-3 text-left text-xs leading-5 text-rose-200">{failureMessage} Ako se radi o grešci servera, provjeri da je bot online i da ima Server Members Intent.</p>}<a href={`${api.defaults.baseURL}/api/auth/discord/mobile`} className="mt-6 flex h-12 items-center justify-center gap-2 rounded-xl bg-[#5865f2] px-4 text-sm font-semibold transition hover:bg-[#4752c4]"><Shield size={17} /> Nastavi s Discordom</a><p className="mt-4 text-xs text-slate-600">Sigurna prijava preko Discord OAuth2</p></div></div>;
 
   const openCount = data.tickets.filter((ticket) => ticket.status === "OPEN").length;
-  const appHeader = <header className="sticky top-0 z-30 border-b border-white/[0.06] bg-[#0b0d13]/90 px-4 pb-3 pt-[max(12px,env(safe-area-inset-top))] backdrop-blur-xl"><div className="mx-auto flex max-w-2xl items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl bg-indigo-500/15 text-indigo-300"><LifeBuoy size={20} /></span><div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold text-white">{data.guild.name}</p><p className="text-[11px] text-slate-500">Customer portal</p></div><span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${role === "OWNER" ? "bg-amber-400/10 text-amber-300" : role === "ASSISTANT" ? "bg-violet-400/10 text-violet-300" : "bg-indigo-400/10 text-indigo-300"}`}>{roleLabels[role]}</span><button type="button" onClick={logout} className="grid h-9 w-9 place-items-center rounded-lg text-slate-500 hover:bg-white/5 hover:text-white" aria-label="Odjava"><LogOut size={17} /></button></div></header>;
+  const appHeader = <header className="sticky top-0 z-30 border-b border-white/[0.06] bg-[#0b0d13]/90 px-4 pb-3 pt-[max(12px,env(safe-area-inset-top))] backdrop-blur-xl"><div className="mx-auto flex max-w-2xl items-center gap-2 sm:gap-3"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-indigo-500/15 text-indigo-300"><LifeBuoy size={20} /></span><div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold text-white">{data.guild.name}</p><p className="text-[11px] text-slate-500">Customer portal</p></div><span className={`hidden rounded-full px-2.5 py-1 text-[10px] font-semibold sm:inline-flex ${role === "OWNER" ? "bg-amber-400/10 text-amber-300" : role === "ASSISTANT" ? "bg-violet-400/10 text-violet-300" : "bg-indigo-400/10 text-indigo-300"}`}>{roleLabels[role]}</span><button type="button" onClick={installApp} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-indigo-300/15 bg-indigo-400/[0.07] px-2.5 text-[11px] font-semibold text-indigo-200 transition hover:bg-indigo-400/[0.13] sm:px-3 sm:text-xs"><Download size={15} /><span>Preuzmi aplikaciju</span></button><button type="button" onClick={logout} className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-slate-500 hover:bg-white/5 hover:text-white" aria-label="Odjava"><LogOut size={17} /></button></div></header>;
 
   return <div className="min-h-screen bg-[#0b0d13] pb-[calc(82px+env(safe-area-inset-bottom))] text-slate-100">
     {appHeader}
@@ -147,5 +185,6 @@ export default function MobilePortalPage() {
     </main>
     {!activeTicket && <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-white/[0.07] bg-[#0b0d13]/95 px-6 pb-[max(10px,env(safe-area-inset-bottom))] pt-2 backdrop-blur-xl"><div className="mx-auto flex max-w-md justify-around"><button type="button" onClick={() => setTab("services")} className={`grid min-w-20 justify-items-center gap-1 rounded-xl px-4 py-1.5 text-[10px] ${tab === "services" ? "text-indigo-300" : "text-slate-500"}`}><PackageOpen size={19} />Usluge</button><button type="button" onClick={() => setTab("tickets")} className={`relative grid min-w-20 justify-items-center gap-1 rounded-xl px-4 py-1.5 text-[10px] ${tab === "tickets" ? "text-indigo-300" : "text-slate-500"}`}><Ticket size={19} />Ticketi{openCount > 0 && <span className="absolute right-3 top-0 h-2 w-2 rounded-full bg-emerald-400" />}</button>{role === "OWNER" && <a href="/dashboard" className="grid min-w-20 justify-items-center gap-1 rounded-xl px-4 py-1.5 text-[10px] text-slate-500"><Shield size={19} />Dashboard</a>}</div></nav>}
       {service && <div className="fixed inset-0 z-50 grid place-items-end bg-black/70 p-0 backdrop-blur-sm sm:place-items-center sm:p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) setService(null); }}><div className="w-full max-w-lg rounded-t-3xl border border-white/10 bg-[#171a26] p-5 pb-[max(20px,env(safe-area-inset-bottom))] shadow-2xl sm:rounded-3xl"><div className="mb-5 flex items-start gap-3"><span className="grid h-12 w-12 place-items-center rounded-2xl bg-indigo-400/10 text-2xl">{service.emoji || "✨"}</span><div className="min-w-0 flex-1"><p className="text-xs font-medium uppercase tracking-widest text-indigo-300">Novi razgovor</p><h2 className="mt-1 text-lg font-semibold text-white">{service.label}</h2></div><button type="button" onClick={() => setService(null)} className="grid h-9 w-9 place-items-center rounded-xl bg-white/[0.04] text-slate-400"><X size={16} /></button></div><p className="mb-4 text-sm leading-6 text-slate-400">{service.description}</p>{service.services?.length > 0 && <div className="mb-4 flex flex-wrap gap-1.5">{service.services.map((line) => <span key={line} className="rounded-full bg-white/[0.045] px-2.5 py-1 text-[10px] text-slate-400">{line}</span>)}</div>}<label className="grid gap-2 text-xs text-slate-400"><span>Šta želiš pitati tim? <span className="text-slate-600">(opcionalno)</span></span><textarea value={details} onChange={(event) => setDetails(event.target.value)} maxLength={2000} rows={4} placeholder="Napiši par detalja o svom pitanju ili projektu…" className="resize-none rounded-xl border border-white/[0.08] bg-[#0d0f17] p-3 text-sm text-white outline-none placeholder:text-slate-600 focus:border-indigo-400/40" /></label>{!data.ticketsEnabled && <div className="mt-3 rounded-xl bg-amber-300/[0.06] p-3 text-xs text-amber-100/70">Ticket sistem je trenutno isključen.</div>}{data.tickets.some((ticket) => ticket.status === "OPEN" && ticket.openerDiscordId === data.user.id) && <div className="mt-3 flex gap-2 rounded-xl bg-amber-300/[0.06] p-3 text-xs leading-5 text-amber-100/70"><CircleHelp size={15} className="mt-0.5 shrink-0" /><span>Već imaš otvoren ticket. Otvori ga iz taba Ticketi da nastaviš razgovor.</span></div>}<Button onClick={startTicket} disabled={sending || !data.ticketsEnabled || data.tickets.some((ticket) => ticket.status === "OPEN" && ticket.openerDiscordId === data.user.id)} className="mt-4 w-full">{sending ? <LoaderCircle size={16} className="animate-spin" /> : <Plus size={16} />} Otvori ticket</Button><p className="mt-3 flex items-center justify-center gap-1.5 text-[10px] text-slate-600"><LockKeyhole size={11} /> Razgovor je privatan i sinhroniziran s Discordom.</p></div></div>}
+    {showInstallHelp && <div className="fixed inset-0 z-[60] grid place-items-end bg-black/70 p-0 backdrop-blur-sm sm:place-items-center sm:p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowInstallHelp(false); }}><section role="dialog" aria-modal="true" aria-labelledby="install-title" className="w-full max-w-md rounded-t-3xl border border-white/10 bg-[#171a26] p-5 pb-[max(20px,env(safe-area-inset-bottom))] shadow-2xl sm:rounded-3xl"><div className="flex items-start gap-3"><span className="grid h-11 w-11 place-items-center rounded-xl bg-indigo-400/10 text-indigo-300"><Download size={20} /></span><div className="flex-1"><h2 id="install-title" className="font-semibold text-white">Instaliraj DevCore</h2><p className="mt-1 text-xs leading-5 text-slate-400">Aplikacija se dodaje na početni ekran i otvara se bez adresne trake.</p></div><button type="button" onClick={() => setShowInstallHelp(false)} className="grid h-9 w-9 place-items-center rounded-xl bg-white/[0.04] text-slate-400" aria-label="Zatvori"><X size={16} /></button></div><div className="mt-5 grid gap-3"><div className="rounded-xl border border-white/[0.06] bg-white/[0.025] p-3"><p className="text-xs font-semibold text-slate-200">iPhone / iPad</p><p className="mt-1 text-xs leading-5 text-slate-400">Otvori ovu stranicu u Safariju, dodirni <strong className="text-slate-200">Dijeli</strong>, zatim <strong className="text-slate-200">Add to Home Screen / Dodaj na početni ekran</strong>.</p></div><div className="rounded-xl border border-white/[0.06] bg-white/[0.025] p-3"><p className="text-xs font-semibold text-slate-200">Android</p><p className="mt-1 text-xs leading-5 text-slate-400">U Chromeu dodirni meni <strong className="text-slate-200">⋮</strong>, zatim <strong className="text-slate-200">Install app / Instaliraj aplikaciju</strong> ili <strong className="text-slate-200">Add to Home screen</strong>.</p></div></div><Button onClick={() => setShowInstallHelp(false)} className="mt-4 w-full">U redu</Button></section></div>}
   </div>;
 }
