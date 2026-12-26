@@ -1,7 +1,7 @@
-const CACHE_NAME = "devcore-portal-shell-v1";
+const CACHE_NAME = "devcore-portal-shell-v2";
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(["/", "/app", "/manifest.webmanifest", "/icon.svg"])));
+  event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(["/", "/app", "/manifest.webmanifest", "/app-icon-192.png", "/app-icon-512.png"])));
   self.skipWaiting();
 });
 
