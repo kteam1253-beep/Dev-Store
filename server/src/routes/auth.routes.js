@@ -91,7 +91,7 @@ authRouter.post("/login", emailAuthLimiter, validateBody(emailCredentials), asyn
 
 authRouter.post("/forgot-password", emailAuthLimiter, validateBody(emailOnly), asyncHandler(async (req, res) => {
   if (!env.RESEND_API_KEY || !env.EMAIL_FROM) {
-    throw new HttpError(503, "Password recovery is not configured yet. Contact support or configure the email service.");
+    throw new HttpError(503, "Password recovery is not configured yet. Contact support or configure the email service.", { code: "EMAIL_NOT_CONFIGURED" });
   }
 
   const { email, locale } = req.body;
@@ -125,7 +125,7 @@ authRouter.post("/forgot-password", emailAuthLimiter, validateBody(emailOnly), a
     if (!emailResponse.ok) {
       await prisma.passwordResetToken.deleteMany({ where: { userId: user.id, tokenHash } });
       console.error("Password reset email failed with status", emailResponse.status);
-      throw new HttpError(502, "Email se nije mogao poslati. Pokušaj ponovo kasnije.");
+      throw new HttpError(502, "Email se nije mogao poslati. Pokušaj ponovo kasnije.", { code: "EMAIL_SEND_FAILED" });
     }
   }
 
@@ -144,14 +144,14 @@ authRouter.post("/reset-password", emailAuthLimiter, validateBody(resetPasswordI
     where: { tokenHash, expiresAt: { gt: new Date() } },
     include: { user: true }
   });
-  if (!reset?.user.passwordHash) throw new HttpError(400, "Reset link is invalid or has expired. Request a new one.");
+  if (!reset?.user.passwordHash) throw new HttpError(400, "Reset link is invalid or has expired. Request a new one.", { code: "RESET_LINK_INVALID" });
 
   const passwordHash = await bcrypt.hash(password, 12);
   const user = await prisma.$transaction(async (transaction) => {
     const consumed = await transaction.passwordResetToken.deleteMany({
       where: { id: reset.id, expiresAt: { gt: new Date() } }
     });
-    if (!consumed.count) throw new HttpError(400, "Reset link is invalid or has expired. Request a new one.");
+    if (!consumed.count) throw new HttpError(400, "Reset link is invalid or has expired. Request a new one.", { code: "RESET_LINK_INVALID" });
     await transaction.user.update({ where: { id: reset.userId }, data: { passwordHash } });
     await transaction.passwordResetToken.deleteMany({ where: { userId: reset.userId } });
     return transaction.user.findUnique({ where: { id: reset.userId } });

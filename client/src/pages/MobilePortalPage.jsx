@@ -63,6 +63,7 @@ export default function MobilePortalPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [authError, setAuthError] = useState("");
+  const [authErrorCode, setAuthErrorCode] = useState("");
   const [authLoading, setAuthLoading] = useState(false);
   const [authNotice, setAuthNotice] = useState("");
   const [forgotMode, setForgotMode] = useState(false);
@@ -74,6 +75,10 @@ export default function MobilePortalPage() {
     return saved === "en" || saved === "hr" ? saved : "hr";
   });
   const text = authText[language];
+  const displayedAuthError = authErrorCode === "EMAIL_NOT_CONFIGURED" ? text.recoveryUnavailable
+    : authErrorCode === "EMAIL_SEND_FAILED" ? text.recoveryFailed
+      : authErrorCode === "RESET_LINK_INVALID" ? text.invalidReset
+        : authError;
 
   const loadPortal = useCallback(async (silent = false) => {
     if (!silent) setBusy(true);
@@ -202,6 +207,7 @@ export default function MobilePortalPage() {
     event.preventDefault();
     setAuthLoading(true);
     setAuthError("");
+    setAuthErrorCode("");
     setAuthNotice("");
     try {
       if (forgotMode) {
@@ -224,14 +230,23 @@ export default function MobilePortalPage() {
       await loadPortal();
     } catch (error) {
       const message = error.response?.data?.message || "";
+      const lowerMessage = message.toLocaleLowerCase();
+      const code = error.response?.data?.details?.code
+        || (lowerMessage.includes("password recovery is not configured") || lowerMessage.includes("reset lozinke emailom") ? "EMAIL_NOT_CONFIGURED" : "");
       const translations = {
         "Password recovery is not configured yet. Contact support or configure the email service.": text.recoveryUnavailable,
+        "Reset lozinke emailom još nije konfiguriran.": text.recoveryUnavailable,
         "Email se nije mogao poslati. PokuÅ¡aj ponovo kasnije.": text.recoveryFailed,
         "Reset link is invalid or has expired. Request a new one.": text.invalidReset,
         "Email or password is incorrect.": language === "hr" ? "Email ili lozinka nisu točni." : "Email or password is incorrect.",
         "An account with this email already exists. Sign in instead.": language === "hr" ? "Račun s ovim emailom već postoji. Prijavi se." : "An account with this email already exists. Sign in instead."
       };
-      setAuthError(error.message === text.passwordMismatch ? text.passwordMismatch : translations[message] || message || text.genericError);
+      setAuthErrorCode(code);
+      setAuthError(code === "EMAIL_NOT_CONFIGURED" ? text.recoveryUnavailable
+        : code === "EMAIL_SEND_FAILED" ? text.recoveryFailed
+          : code === "RESET_LINK_INVALID" ? text.invalidReset
+            : error.message === text.passwordMismatch ? text.passwordMismatch
+              : translations[message] || message || text.genericError);
     } finally {
       setAuthLoading(false);
     }
@@ -274,8 +289,8 @@ export default function MobilePortalPage() {
           <a href={api.defaults.baseURL + "/api/auth/discord/mobile"} className="mt-5 flex h-12 items-center justify-center gap-2 rounded-xl bg-[#5865f2] px-4 text-sm font-semibold transition hover:bg-[#4752c4]"><Shield size={17} /> {text.discord}</a>
           <div className="my-5 flex items-center gap-3 text-[10px] uppercase tracking-widest text-slate-600"><span className="h-px flex-1 bg-white/[0.07]" />{text.orEmail}<span className="h-px flex-1 bg-white/[0.07]" /></div>
           <div className="grid grid-cols-2 rounded-xl bg-[#0d0f17] p-1">
-            <button type="button" onClick={() => { setEmailMode("login"); setForgotMode(false); setAuthError(""); setAuthNotice(""); }} className={emailMode === "login" ? "rounded-lg py-2.5 text-xs font-semibold text-white bg-white/[0.08]" : "rounded-lg py-2.5 text-xs font-semibold text-slate-500"}>{text.login}</button>
-            <button type="button" onClick={() => { setEmailMode("register"); setForgotMode(false); setAuthError(""); setAuthNotice(""); }} className={emailMode === "register" ? "rounded-lg py-2.5 text-xs font-semibold text-white bg-white/[0.08]" : "rounded-lg py-2.5 text-xs font-semibold text-slate-500"}>{text.register}</button>
+            <button type="button" onClick={() => { setEmailMode("login"); setForgotMode(false); setAuthError(""); setAuthErrorCode(""); setAuthNotice(""); }} className={emailMode === "login" ? "rounded-lg py-2.5 text-xs font-semibold text-white bg-white/[0.08]" : "rounded-lg py-2.5 text-xs font-semibold text-slate-500"}>{text.login}</button>
+            <button type="button" onClick={() => { setEmailMode("register"); setForgotMode(false); setAuthError(""); setAuthErrorCode(""); setAuthNotice(""); }} className={emailMode === "register" ? "rounded-lg py-2.5 text-xs font-semibold text-white bg-white/[0.08]" : "rounded-lg py-2.5 text-xs font-semibold text-slate-500"}>{text.register}</button>
           </div>
         </>}
         {failed && (resetToken || forgotMode) && <p className="mt-4 rounded-xl border border-rose-400/15 bg-rose-400/[0.06] p-3 text-xs leading-5 text-rose-200">{failureMessage}</p>}
@@ -299,11 +314,11 @@ export default function MobilePortalPage() {
             </div>
           </label>}
           {!forgotMode && !resetToken && <label className="flex items-center gap-2 py-1 text-xs text-slate-400"><input type="checkbox" checked={rememberMe} onChange={(event) => setRememberMe(event.target.checked)} className="h-4 w-4 accent-indigo-500" />{text.remember}</label>}
-          {authError && <p className="rounded-xl border border-rose-400/15 bg-rose-400/[0.06] p-3 text-xs leading-5 text-rose-200">{authError}{authError === text.recoveryUnavailable && <span className="mt-1 block"><a className="underline underline-offset-2" href="mailto:devcorestudio28@gmail.com">devcorestudio28@gmail.com</a></span>}</p>}
+          {displayedAuthError && <p className="rounded-xl border border-rose-400/15 bg-rose-400/[0.06] p-3 text-xs leading-5 text-rose-200">{displayedAuthError}{authErrorCode === "EMAIL_NOT_CONFIGURED" && <span className="mt-1 block"><a className="underline underline-offset-2" href="mailto:devcorestudio28@gmail.com">devcorestudio28@gmail.com</a></span>}</p>}
           {authNotice && <p className="rounded-xl border border-emerald-400/15 bg-emerald-400/[0.06] p-3 text-xs leading-5 text-emerald-200">{authNotice}</p>}
           <button disabled={authLoading} className="mt-1 flex h-11 items-center justify-center gap-2 rounded-xl bg-indigo-500 text-sm font-semibold text-white transition hover:bg-indigo-400 disabled:opacity-50">{authLoading && <LoaderCircle size={16} className="animate-spin" />}{resetToken ? text.savePassword : forgotMode ? text.reset : emailMode === "register" ? text.createAccount : text.signIn}</button>
-          {!forgotMode && !resetToken && emailMode === "login" && <button type="button" onClick={() => { setForgotMode(true); setAuthError(""); setAuthNotice(""); }} className="py-2 text-xs font-medium text-indigo-300 hover:text-indigo-200">{text.forgot}</button>}
-          {(forgotMode || resetToken) && <button type="button" onClick={() => { setForgotMode(false); setResetToken(""); setAuthError(""); setAuthNotice(""); window.history.replaceState(null, "", window.location.pathname); }} className="py-2 text-xs font-medium text-slate-400 hover:text-white">{text.back}</button>}
+          {!forgotMode && !resetToken && emailMode === "login" && <button type="button" onClick={() => { setForgotMode(true); setAuthError(""); setAuthErrorCode(""); setAuthNotice(""); }} className="py-2 text-xs font-medium text-indigo-300 hover:text-indigo-200">{text.forgot}</button>}
+          {(forgotMode || resetToken) && <button type="button" onClick={() => { setForgotMode(false); setResetToken(""); setAuthError(""); setAuthErrorCode(""); setAuthNotice(""); window.history.replaceState(null, "", window.location.pathname); }} className="py-2 text-xs font-medium text-slate-400 hover:text-white">{text.back}</button>}
         </form>
         {!forgotMode && !resetToken && <p className="mt-4 text-center text-[10px] leading-5 text-slate-600">{text.savedInfo}</p>}
         <div className="mt-5 border-t border-white/[0.06] pt-4 text-center text-[11px] text-slate-500">{text.support}: <a className="text-indigo-300 hover:text-indigo-200" href="mailto:devcorestudio28@gmail.com">devcorestudio28@gmail.com</a></div>
