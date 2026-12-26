@@ -8,7 +8,7 @@ const styleMap = {
   DANGER: "bg-discord-red"
 };
 
-export const DiscordPreview = ({ embeds = [], buttons = [], content = "" }) => (
+export const DiscordPreview = ({ embeds = [], buttons = [], content = "", image = "" }) => (
   <Card className="bg-[#313338]">
     <div className="flex gap-3">
       <div className="h-10 w-10 rounded-full bg-discord-blurple" />
@@ -19,6 +19,7 @@ export const DiscordPreview = ({ embeds = [], buttons = [], content = "" }) => (
           <span className="text-xs text-slate-400">Today at 12:00</span>
         </div>
         {content && <p className="mb-2 whitespace-pre-wrap text-sm text-slate-100">{content}</p>}
+        {image && <img src={image} alt="Message attachment preview" className="mb-3 max-h-80 max-w-full rounded-lg object-contain" />}
         <div className="grid gap-2">
           {embeds.map((embed, index) => (
             <article key={index} className="max-w-xl overflow-hidden rounded border-l-4 bg-[#2b2d31] p-3" style={{ borderColor: embed.color || "#5865F2" }}>

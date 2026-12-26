@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
+import { AttachmentBuilder } from "discord.js";
 import { prisma } from "../config/prisma.js";
 import { requireAuth } from "../middleware/auth.js";
 import { validateBody } from "../middleware/validate.js";
@@ -16,7 +17,9 @@ const sendSchema = z.object({
   channelId: z.string(),
   embedId: z.string().optional(),
   buttonTemplateId: z.string().optional(),
-  content: z.string().max(2000).optional().or(z.literal(""))
+  content: z.string().max(2000).optional().or(z.literal("")),
+  imageData: z.string().max(12_000_000).optional(),
+  imageName: z.string().max(160).optional()
 });
 
 messageRouter.post("/send", validateBody(sendSchema), asyncHandler(async (req, res) => {
@@ -32,10 +35,23 @@ messageRouter.post("/send", validateBody(sendSchema), asyncHandler(async (req, r
     ? await prisma.buttonTemplate.findFirst({ where: { id: req.body.buttonTemplateId, guildId: guild.id } })
     : null;
 
+  let files = [];
+  if (req.body.imageData) {
+    const imageMatch = req.body.imageData.match(/^data:(image\/(?:png|jpeg|gif|webp));base64,([A-Za-z0-9+/]+={0,2})$/);
+    if (!imageMatch) throw new HttpError(400, "Upload a PNG, JPG, GIF, or WebP image.");
+    const imageBuffer = Buffer.from(imageMatch[2], "base64");
+    if (!imageBuffer.length || imageBuffer.length > 8 * 1024 * 1024) {
+      throw new HttpError(400, "Image must be smaller than 8 MB.");
+    }
+    const imageName = (req.body.imageName || "upload").replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 120) || "upload";
+    files = [new AttachmentBuilder(imageBuffer, { name: imageName })];
+  }
+
   const message = await channel.send({
     content: req.body.content || undefined,
     embeds: embed ? toDiscordEmbeds(embed.payload) : [],
-    components: buttons ? toDiscordComponents(buttons.payload) : []
+    components: buttons ? toDiscordComponents(buttons.payload) : [],
+    files
   });
 
   await prisma.log.create({
@@ -44,7 +60,7 @@ messageRouter.post("/send", validateBody(sendSchema), asyncHandler(async (req, r
       userId: req.user.id,
       type: "message.send",
       message: `Message sent to ${req.body.channelId}`,
-      metadata: { messageId: message.id, embedId: req.body.embedId, buttonTemplateId: req.body.buttonTemplateId }
+      metadata: { messageId: message.id, embedId: req.body.embedId, buttonTemplateId: req.body.buttonTemplateId, imageAttached: files.length > 0 }
     }
   });
 
