@@ -52,7 +52,8 @@ const emailCredentials = z.object({
   rememberMe: z.boolean().optional().default(false)
 });
 const emailOnly = z.object({
-  email: z.string().trim().email().max(254).transform((email) => email.toLowerCase())
+  email: z.string().trim().email().max(254).transform((email) => email.toLowerCase()),
+  locale: z.enum(["hr", "en"]).default("hr")
 });
 const resetPasswordInput = z.object({
   token: z.string().regex(/^[a-f0-9]{64}$/),
@@ -93,7 +94,9 @@ authRouter.post("/forgot-password", emailAuthLimiter, validateBody(emailOnly), a
     throw new HttpError(503, "Password recovery is not configured yet. Contact support or configure the email service.");
   }
 
-  const user = await prisma.user.findUnique({ where: { email: req.body.email } });
+  const { email, locale } = req.body;
+  const english = locale === "en";
+  const user = await prisma.user.findUnique({ where: { email } });
   if (user?.passwordHash) {
     const rawToken = randomBytes(32).toString("hex");
     const tokenHash = createHash("sha256").update(rawToken).digest("hex");
@@ -110,9 +113,13 @@ authRouter.post("/forgot-password", emailAuthLimiter, validateBody(emailOnly), a
       body: JSON.stringify({
         from: env.EMAIL_FROM,
         to: [user.email],
-        subject: "Resetiraj DevCore lozinku",
-        html: `<div style="font-family:Arial,sans-serif;line-height:1.6;color:#171923"><h2>Reset lozinke</h2><p>Primili smo zahtjev za novu lozinku za DevCore portal.</p><p><a href="${resetUrl.toString()}" style="display:inline-block;padding:12px 18px;background:#5865f2;color:#fff;text-decoration:none;border-radius:8px">Postavi novu lozinku</a></p><p>Link vrijedi 30 minuta i može se iskoristiti samo jednom. Ako nisi tražio/la reset, zanemari ovu poruku.</p></div>`,
-        text: `Otvori ovaj link za postavljanje nove DevCore lozinke (vrijedi 30 minuta): ${resetUrl.toString()}`
+        subject: english ? "Reset your DevCore password" : "Resetiraj DevCore lozinku",
+        html: english
+          ? `<div style="font-family:Arial,sans-serif;line-height:1.6;color:#171923"><h2>Password reset</h2><p>We received a request to reset the password for your DevCore portal account.</p><p><a href="${resetUrl.toString()}" style="display:inline-block;padding:12px 18px;background:#5865f2;color:#fff;text-decoration:none;border-radius:8px">Set a new password</a></p><p>This link expires in 30 minutes and can only be used once. If you did not request this, ignore this email.</p><p>Support: <a href="mailto:devcorestudio28@gmail.com">devcorestudio28@gmail.com</a></p></div>`
+          : `<div style="font-family:Arial,sans-serif;line-height:1.6;color:#171923"><h2>Reset lozinke</h2><p>Primili smo zahtjev za novu lozinku za DevCore portal.</p><p><a href="${resetUrl.toString()}" style="display:inline-block;padding:12px 18px;background:#5865f2;color:#fff;text-decoration:none;border-radius:8px">Postavi novu lozinku</a></p><p>Link vrijedi 30 minuta i može se iskoristiti samo jednom. Ako nisi tražio/la reset, zanemari ovu poruku.</p><p>Podrška: <a href="mailto:devcorestudio28@gmail.com">devcorestudio28@gmail.com</a></p></div>`,
+        text: english
+          ? `Open this link to set a new DevCore password (expires in 30 minutes): ${resetUrl.toString()}\n\nSupport: devcorestudio28@gmail.com`
+          : `Otvori ovaj link za postavljanje nove DevCore lozinke (vrijedi 30 minuta): ${resetUrl.toString()}\n\nPodrška: devcorestudio28@gmail.com`
       })
     });
     if (!emailResponse.ok) {
@@ -122,7 +129,12 @@ authRouter.post("/forgot-password", emailAuthLimiter, validateBody(emailOnly), a
     }
   }
 
-  res.json({ ok: true, message: "Ako račun postoji, poslan je link za promjenu lozinke." });
+  res.json({
+    ok: true,
+    message: english
+      ? "If an account exists, a password reset link has been sent."
+      : "Ako račun postoji, poslan je link za promjenu lozinke."
+  });
 }));
 
 authRouter.post("/reset-password", emailAuthLimiter, validateBody(resetPasswordInput), asyncHandler(async (req, res) => {
