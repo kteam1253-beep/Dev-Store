@@ -19,13 +19,19 @@ const authText = {
     changed: "Lozinka je promijenjena. Prijavljen si.", genericError: "Prijava nije uspjela. Pokušaj ponovo.",
     savedInfo: "Preglednik može ponuditi spremanje emaila i lozinke. Opcija „Zapamti me” čuva prijavu 30 dana.",
     support: "Podrška", serverHint: "Ako se radi o grešci servera, provjeri da je bot online i da ima Server Members Intent.",
-    supportLogin: "Za razgovor s administracijom prijavi se u portal i otvori novi razgovor.",
+    supportLogin: "Za pomoć otvori Kontaktiraj podršku ispod.",
     contactTitle: "Razgovor s administracijom", contactIntro: "Poruka će biti vidljiva tebi i administraciji u portalu.",
     contactMessage: "Poruka", contactPlaceholder: "Opiši kako ti možemo pomoći…",
     contactSend: "Otvori razgovor", contactCancel: "Odustani", contactNav: "Kontaktiraj administraciju",
     contactNotice: "Razgovor ostaje otvoren dok ga administracija ne zatvori.",
-    contactAuthRequired: "Za privatni razgovor s administracijom prvo se prijavi u portal. Nakon prijave možeš otvoriti razgovor koji se prikazuje i ovdje i na Discordu.",
-    contactContinue: "Prijavi se i otvori razgovor",
+    contactAuthRequired: "Upiši email i opiši problem. Administracija će ti odgovoriti u ovom razgovoru.",
+    contactEmail: "Email za odgovor",
+    contactIssue: "Opiši problem",
+    contactIssuePlaceholder: "Npr. zaboravio/la sam lozinku. Što trebam napraviti?",
+    contactSuggestion: "Zaboravljena lozinka",
+    contactStart: "Pošalji poruku",
+    contactReply: "Napiši odgovor…",
+    contactClosed: "Razgovor je zatvorila administracija.",
     supportButton: "Kontaktiraj podršku",
     supportOpened: "Razgovor je otvoren. Administracija će ti odgovoriti ovdje.", supportUnavailable: "Trenutno nije moguće otvoriti razgovor. Pokušaj kasnije."
   },
@@ -43,13 +49,19 @@ const authText = {
     changed: "Password changed. You are signed in.", genericError: "Sign in failed. Please try again.",
     savedInfo: "Your browser may offer to save your email and password. Remember me keeps you signed in for 30 days.",
     support: "Support", serverHint: "If this is a server error, check that the bot is online and has the Server Members Intent.",
-    supportLogin: "Sign in to the portal to start a conversation with the administration.",
+    supportLogin: "Open Contact support below to message the administration.",
     contactTitle: "Contact administration", contactIntro: "Your message will be visible to you and the administration in the portal.",
     contactMessage: "Message", contactPlaceholder: "Tell us how we can help…",
     contactSend: "Open conversation", contactCancel: "Cancel", contactNav: "Contact administration",
     contactNotice: "The conversation stays open until the administration closes it.",
-    contactAuthRequired: "Sign in to the portal first to start a private conversation with the administration. After signing in, your conversation will be available here and on Discord.",
-    contactContinue: "Sign in to start a conversation",
+    contactAuthRequired: "Enter your email and describe the issue. The administration will reply in this conversation.",
+    contactEmail: "Email for the reply",
+    contactIssue: "Describe the issue",
+    contactIssuePlaceholder: "For example: I forgot my password. What should I do?",
+    contactSuggestion: "Forgot password",
+    contactStart: "Send message",
+    contactReply: "Write a reply…",
+    contactClosed: "The administration has closed this conversation.",
     supportButton: "Contact support",
     supportOpened: "Conversation opened. The administration will reply here.", supportUnavailable: "Could not open a conversation right now. Please try again later."
   }
@@ -90,6 +102,14 @@ export default function MobilePortalPage() {
   const [rememberMe, setRememberMe] = useState(true);
   const [supportOpen, setSupportOpen] = useState(false);
   const [supportMessage, setSupportMessage] = useState("");
+  const [guestSupportTicket, setGuestSupportTicket] = useState(() => {
+    try { return JSON.parse(window.localStorage.getItem("devcore-guest-support") || "null"); } catch { return null; }
+  });
+  const [guestSupportEmail, setGuestSupportEmail] = useState("");
+  const [guestSupportMessage, setGuestSupportMessage] = useState("");
+  const [guestSupportMessages, setGuestSupportMessages] = useState([]);
+  const [guestSupportBusy, setGuestSupportBusy] = useState(false);
+  const [guestSupportError, setGuestSupportError] = useState("");
   const [language, setLanguage] = useState(() => {
     const saved = window.localStorage.getItem("devcore-language");
     return saved === "en" || saved === "hr" ? saved : "hr";
@@ -99,6 +119,75 @@ export default function MobilePortalPage() {
     : authErrorCode === "EMAIL_SEND_FAILED" ? text.recoveryFailed
       : authErrorCode === "RESET_LINK_INVALID" ? text.invalidReset
         : authError;
+
+  useEffect(() => {
+    if (!supportOpen || !guestSupportTicket?.ticketId || !guestSupportTicket?.token) return undefined;
+    let active = true;
+    const refresh = async () => {
+      try {
+        const response = await api.get(`/api/mobile/support-public/${guestSupportTicket.ticketId}`, {
+          headers: { Authorization: `Bearer ${guestSupportTicket.token}` }
+        });
+        if (active) {
+          setGuestSupportMessages(response.data.messages || []);
+          setGuestSupportTicket((current) => current && current.status !== response.data.status ? { ...current, status: response.data.status } : current);
+        }
+      } catch (error) {
+        if (active && error.response?.status === 401) {
+          window.localStorage.removeItem("devcore-guest-support");
+          setGuestSupportTicket(null);
+          setGuestSupportError(text.supportUnavailable);
+        }
+      }
+    };
+    refresh();
+    const timer = window.setInterval(refresh, 5000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [supportOpen, guestSupportTicket, text.supportUnavailable]);
+
+  const startGuestSupportConversation = async (event) => {
+    event.preventDefault();
+    setGuestSupportBusy(true);
+    setGuestSupportError("");
+    try {
+      const response = await api.post("/api/mobile/support-public", {
+        email: guestSupportEmail,
+        message: guestSupportMessage
+      });
+      const ticket = { ticketId: response.data.ticketId, token: response.data.token, email: guestSupportEmail.trim().toLowerCase(), status: response.data.status };
+      setGuestSupportEmail(ticket.email);
+      window.localStorage.setItem("devcore-guest-support", JSON.stringify(ticket));
+      setGuestSupportTicket(ticket);
+      setGuestSupportMessages(response.data.messages || []);
+      setGuestSupportMessage("");
+    } catch (error) {
+      setGuestSupportError(error.response?.data?.message || text.supportUnavailable);
+    } finally {
+      setGuestSupportBusy(false);
+    }
+  };
+
+  const sendGuestSupportMessage = async (event) => {
+    event.preventDefault();
+    if (!guestSupportTicket || !guestSupportMessage.trim()) return;
+    setGuestSupportBusy(true);
+    setGuestSupportError("");
+    try {
+      await api.post(`/api/mobile/support-public/${guestSupportTicket.ticketId}/messages`, {
+        content: guestSupportMessage.trim()
+      }, { headers: { Authorization: `Bearer ${guestSupportTicket.token}` } });
+      setGuestSupportMessage("");
+      const response = await api.get(`/api/mobile/support-public/${guestSupportTicket.ticketId}`, {
+        headers: { Authorization: `Bearer ${guestSupportTicket.token}` }
+      });
+      setGuestSupportMessages(response.data.messages || []);
+      setGuestSupportTicket((current) => current && current.status !== response.data.status ? { ...current, status: response.data.status } : current);
+    } catch (error) {
+      setGuestSupportError(error.response?.data?.message || text.supportUnavailable);
+    } finally {
+      setGuestSupportBusy(false);
+    }
+  };
 
   const loadPortal = useCallback(async (silent = false) => {
     if (!silent) setBusy(true);
@@ -377,13 +466,24 @@ export default function MobilePortalPage() {
         </form>
         {!forgotMode && !resetToken && <p className="mt-4 text-center text-[10px] leading-5 text-slate-600">{text.savedInfo}</p>}
         <div className="mt-5 border-t border-white/[0.06] pt-4 text-center">
-          <button type="button" onClick={() => setSupportOpen(true)} className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold text-indigo-300 transition hover:bg-indigo-400/[0.08] hover:text-indigo-200"><MessageCircle size={15} />{text.supportButton}</button>
+          <button type="button" onClick={() => { setGuestSupportEmail((current) => current || email); setGuestSupportError(""); setSupportOpen(true); }} className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold text-indigo-300 transition hover:bg-indigo-400/[0.08] hover:text-indigo-200"><MessageCircle size={15} />{guestSupportTicket ? text.contactNav : text.supportButton}</button>
         </div>
         {supportOpen && <div className="fixed inset-0 z-[70] grid place-items-center bg-black/70 p-4 backdrop-blur-sm" onMouseDown={(event) => { if (event.target === event.currentTarget) setSupportOpen(false); }}>
           <section role="dialog" aria-modal="true" aria-labelledby="guest-support-title" className="w-full max-w-md rounded-2xl border border-white/[0.09] bg-[#171a26] p-5 shadow-2xl">
             <div className="mb-4 flex items-start gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl bg-indigo-400/10 text-indigo-300"><MessageCircle size={18} /></span><div className="min-w-0 flex-1"><h2 id="guest-support-title" className="font-semibold text-white">{text.contactTitle}</h2><p className="mt-1 text-xs leading-5 text-slate-400">{text.contactAuthRequired}</p><p className="mt-2 text-[11px] text-indigo-300/80">{text.contactNotice}</p></div><button type="button" onClick={() => setSupportOpen(false)} aria-label={text.contactCancel} className="rounded-lg px-2 py-1 text-slate-400 hover:bg-white/[0.05]">×</button></div>
-            <a href={api.defaults.baseURL + "/api/auth/discord/mobile"} className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-indigo-500 px-4 text-sm font-semibold text-white transition hover:bg-indigo-400"><Shield size={16} />{text.contactContinue}</a>
-            <button type="button" onClick={() => { setSupportOpen(false); setForgotMode(false); setResetToken(""); setEmailMode("login"); setAuthError(""); setAuthErrorCode(""); window.history.replaceState(null, "", window.location.pathname); }} className="mt-2 w-full rounded-xl px-4 py-2.5 text-xs font-medium text-slate-400 transition hover:bg-white/[0.04] hover:text-white">{text.signIn}</button>
+            {guestSupportTicket ? <>
+              <div className="mb-3 max-h-[50dvh] min-h-28 space-y-3 overflow-y-auto rounded-xl border border-white/[0.06] bg-[#0d0f17] p-3">
+                {guestSupportMessages.map((message) => <div key={message.id} className={`max-w-[90%] rounded-xl px-3 py-2 text-xs leading-5 ${message.content?.startsWith(`**${guestSupportTicket.email} · Portal:**`) ? "ml-auto bg-indigo-500/20 text-indigo-50" : "bg-white/[0.05] text-slate-200"}`}><p className="mb-1 text-[10px] text-slate-500">{message.content?.startsWith(`**${guestSupportTicket.email} · Portal:**`) ? guestSupportTicket.email : message.author}</p>{message.content?.replace(`**${guestSupportTicket.email} · Portal:**\n`, "") || message.embeds?.map((embed) => embed.description).filter(Boolean).join("\n")}</div>)}
+                {guestSupportTicket.status === "CLOSED" && <p className="rounded-lg bg-rose-400/[0.08] p-2 text-center text-xs text-rose-200">{text.contactClosed}</p>}
+              </div>
+              {guestSupportTicket.status !== "CLOSED" && <form onSubmit={sendGuestSupportMessage} className="flex items-end gap-2"><textarea required value={guestSupportMessage} onChange={(event) => setGuestSupportMessage(event.target.value)} maxLength={2000} rows={2} placeholder={text.contactReply} className="min-h-11 flex-1 resize-y rounded-xl border border-white/[0.07] bg-[#0d0f17] p-3 text-sm text-white outline-none placeholder:text-slate-600 focus:border-indigo-400/40" /><button type="submit" disabled={guestSupportBusy || !guestSupportMessage.trim()} aria-label={text.contactStart} className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-indigo-500 text-white disabled:opacity-50">{guestSupportBusy ? <LoaderCircle size={16} className="animate-spin" /> : <Send size={16} />}</button></form>}
+            </> : <form onSubmit={startGuestSupportConversation} className="grid gap-3">
+              <label className="grid gap-1.5 text-xs font-medium text-slate-400">{text.contactEmail}<input required type="email" autoComplete="email" maxLength={254} value={guestSupportEmail} onChange={(event) => setGuestSupportEmail(event.target.value)} placeholder="ime@primjer.com" className="h-11 rounded-xl border border-white/[0.08] bg-[#0d0f17] px-3 text-sm text-white outline-none placeholder:text-slate-600 focus:border-indigo-400/40" /></label>
+              <label className="grid gap-1.5 text-xs font-medium text-slate-400">{text.contactIssue}<textarea required value={guestSupportMessage} onChange={(event) => setGuestSupportMessage(event.target.value)} maxLength={4000} rows={5} placeholder={text.contactIssuePlaceholder} className="resize-y rounded-xl border border-white/[0.07] bg-[#0d0f17] p-3 text-sm text-white outline-none placeholder:text-slate-600 focus:border-indigo-400/40" /></label>
+              <button type="button" onClick={() => setGuestSupportMessage(language === "hr" ? "Zaboravio/la sam lozinku. Što trebam napraviti?" : "I forgot my password. What should I do?")} className="justify-self-start rounded-lg bg-white/[0.04] px-3 py-2 text-[11px] font-medium text-indigo-200 hover:bg-white/[0.07]">{text.contactSuggestion}</button>
+              <button type="submit" disabled={guestSupportBusy || !guestSupportEmail.trim() || !guestSupportMessage.trim()} className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-indigo-500 px-4 text-sm font-semibold text-white transition hover:bg-indigo-400 disabled:opacity-50">{guestSupportBusy && <LoaderCircle size={16} className="animate-spin" />}{text.contactStart}</button>
+            </form>}
+            {guestSupportError && <p className="mt-3 rounded-lg border border-rose-400/15 bg-rose-400/[0.06] p-2.5 text-xs leading-5 text-rose-200">{guestSupportError}</p>}
           </section>
         </div>}
       </div>
