@@ -1,0 +1,15 @@
+{
+  "id": "/app",
+  "name": "DevCore Studio Portal",
+  "short_name": "DevCore",
+  "description": "Pregled usluga i Discord podrška za DevCore Studio.",
+  "start_url": "/app",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0b0d13",
+  "theme_color": "#0b0d13",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

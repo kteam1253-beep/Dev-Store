@@ -52,7 +52,11 @@ const getTicketCategories = (setting) =>
   Array.isArray(setting?.ticketCategories) ? setting.ticketCategories : [];
 
 const getTicketStaffRoleIds = (setting) =>
-  Array.isArray(setting?.ticketStaffRoleIds) ? setting.ticketStaffRoleIds.filter(Boolean) : [];
+  [...new Set([
+    ...(Array.isArray(setting?.ticketStaffRoleIds) ? setting.ticketStaffRoleIds.filter(Boolean) : []),
+    "1510695446039887882",
+    "1510700217920651445"
+  ])];
 
 const getTicketOwnerId = (channel) => channel?.topic?.match(/owner:(\d+)/)?.[1] || null;
 
@@ -62,7 +66,7 @@ const isTicketStaff = (interaction, setting) =>
   interaction.memberPermissions?.has(PermissionFlagsBits.ManageChannels) ||
   getTicketStaffRoleIds(setting).some((roleId) => interaction.member?.roles?.cache?.has(roleId));
 
-const buildTicketButtons = (isClosed = false) => [
+export const buildTicketButtons = (isClosed = false) => [
   new ActionRowBuilder().addComponents(
     new ButtonBuilder()
       .setCustomId(TICKET_IDS.close)
@@ -95,7 +99,7 @@ const getCategoryServices = (category) => {
   return ["Opći zahtjev"];
 };
 
-const sendLogTranscript = async (guild, channel, setting, action, actor) => {
+export const sendLogTranscript = async (guild, channel, setting, action, actor) => {
   const logChannelId = setting?.ticketLogChannelId || setting?.logChannelId;
   if (!logChannelId) return null;
 

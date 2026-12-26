@@ -1,0 +1,151 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import toast from "react-hot-toast";
+import { ArrowLeft, ArrowUpRight, ChevronRight, CircleHelp, LifeBuoy, LoaderCircle, LockKeyhole, LogOut, MessageCircle, PackageOpen, Plus, Send, Shield, Sparkles, Ticket, X } from "lucide-react";
+import { api } from "../lib/api.js";
+import { Button, Empty } from "../components/ui.jsx";
+
+const roleLabels = { OWNER: "Vlasnik", ASSISTANT: "Pomoćnik", MEMBER: "Novi član" };
+const dateLabel = (value) => new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(new Date(value));
+const timeLabel = (value) => new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" }).format(new Date(value));
+
+export default function MobilePortalPage() {
+  const [data, setData] = useState(null);
+  const [busy, setBusy] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const [failureMessage, setFailureMessage] = useState("");
+  const [tab, setTab] = useState("services");
+  const [activeTicket, setActiveTicket] = useState(null);
+  const [messages, setMessages] = useState([]);
+  const [messageText, setMessageText] = useState("");
+  const [service, setService] = useState(null);
+  const [details, setDetails] = useState("");
+  const [sending, setSending] = useState(false);
+  const [closing, setClosing] = useState(false);
+  const [filter, setFilter] = useState("");
+
+  const loadPortal = useCallback(async (silent = false) => {
+    if (!silent) setBusy(true);
+    try {
+      const response = await api.get("/api/mobile/bootstrap");
+      setData(response.data);
+      setFailed(false);
+      return response.data;
+    } catch (error) {
+      setFailed(error.response?.status !== 401);
+      setFailureMessage(error.response?.data?.message || "Portal se ne može učitati.");
+      if (error.response?.status !== 401) toast.error(error.response?.data?.message || "Portal se ne može učitati.");
+      return null;
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+
+  useEffect(() => { loadPortal(); }, [loadPortal]);
+
+  const loadMessages = useCallback(async (ticketId, silent = false) => {
+    try {
+      const response = await api.get(`/api/mobile/tickets/${ticketId}/messages`);
+      setMessages(response.data);
+    } catch (error) {
+      if (!silent) toast.error(error.response?.data?.message || "Poruke ticketa se ne mogu učitati.");
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!activeTicket) return undefined;
+    loadMessages(activeTicket.id);
+    const timer = window.setInterval(() => loadMessages(activeTicket.id, true), 7000);
+    return () => window.clearInterval(timer);
+  }, [activeTicket, loadMessages]);
+
+  const role = data?.role;
+  const staff = role === "OWNER" || role === "ASSISTANT";
+  const visibleTickets = useMemo(() => (data?.tickets || []).filter((item) => {
+    const query = filter.toLowerCase().trim();
+    return !query || `${item.subject || ""} ${item.openerDiscordId || ""}`.toLowerCase().includes(query);
+  }), [data?.tickets, filter]);
+
+  const startTicket = async () => {
+    if (!service) return;
+    setSending(true);
+    try {
+      const response = await api.post("/api/mobile/tickets", { categoryId: service.id, details });
+      const fresh = await loadPortal(true);
+      const created = fresh?.tickets.find((item) => item.id === response.data.id) || response.data;
+      setService(null);
+      setDetails("");
+      setTab("tickets");
+      setActiveTicket(created);
+      toast.success("Ticket je otvoren. Tim će ti odgovoriti ovdje i na Discordu.");
+    } catch (error) {
+      toast.error(error.response?.data?.message || "Ticket se ne može otvoriti.");
+      if (error.response?.data?.details?.ticketId) {
+        const fresh = await loadPortal(true);
+        const existing = fresh?.tickets.find((item) => item.id === error.response.data.details.ticketId);
+        if (existing) { setTab("tickets"); setActiveTicket(existing); }
+      }
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const sendMessage = async (event) => {
+    event.preventDefault();
+    const content = messageText.trim();
+    if (!content || !activeTicket) return;
+    setSending(true);
+    try {
+      await api.post(`/api/mobile/tickets/${activeTicket.id}/messages`, { content });
+      setMessageText("");
+      await loadMessages(activeTicket.id, true);
+    } catch (error) {
+      toast.error(error.response?.data?.message || "Poruka nije poslana.");
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const closeTicket = async () => {
+    if (!activeTicket || !window.confirm("Zatvoriti ovaj ticket? Transcript će biti poslan u Discord log kanal.")) return;
+    setClosing(true);
+    try {
+      await api.post(`/api/mobile/tickets/${activeTicket.id}/close`);
+      const closed = { ...activeTicket, status: "CLOSED" };
+      setActiveTicket(closed);
+      await loadPortal(true);
+      toast.success("Ticket je zatvoren i sinhroniziran s Discordom.");
+    } catch (error) {
+      toast.error(error.response?.data?.message || "Ticket se ne može zatvoriti.");
+    } finally {
+      setClosing(false);
+    }
+  };
+
+  const logout = async () => {
+    await api.post("/api/auth/logout").catch(() => undefined);
+    setData(null);
+    setFailed(false);
+  };
+
+  if (busy) return <div className="min-h-screen bg-[#0b0d13] px-5 py-20 text-slate-400"><div className="mx-auto grid max-w-sm justify-items-center gap-3"><LoaderCircle className="animate-spin text-indigo-300" /><p>Učitavam Discord portal…</p></div></div>;
+  if (!data) return <div className="relative grid min-h-screen place-items-center overflow-hidden bg-[#0b0d13] px-5 text-white"><div className="absolute -top-32 h-96 w-96 rounded-full bg-indigo-600/20 blur-3xl" /><div className="relative w-full max-w-sm rounded-3xl border border-white/[0.08] bg-[#151824] p-7 text-center shadow-2xl"><span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-indigo-500/15 text-indigo-300"><LifeBuoy size={26} /></span><h1 className="mt-5 text-2xl font-semibold">DevCore portal</h1><p className="mt-2 text-sm leading-6 text-slate-400">Prijavi se Discord računom. Pristup i sadržaj određuju role na našem Discord serveru.</p>{failed && <p className="mt-4 rounded-xl border border-rose-400/15 bg-rose-400/[0.06] p-3 text-left text-xs leading-5 text-rose-200">{failureMessage} Ako se radi o grešci servera, provjeri da je bot online i da ima Server Members Intent.</p>}<a href={`${api.defaults.baseURL}/api/auth/discord/mobile`} className="mt-6 flex h-12 items-center justify-center gap-2 rounded-xl bg-[#5865f2] px-4 text-sm font-semibold transition hover:bg-[#4752c4]"><Shield size={17} /> Nastavi s Discordom</a><p className="mt-4 text-xs text-slate-600">Sigurna prijava preko Discord OAuth2</p></div></div>;
+
+  const openCount = data.tickets.filter((ticket) => ticket.status === "OPEN").length;
+  const appHeader = <header className="sticky top-0 z-30 border-b border-white/[0.06] bg-[#0b0d13]/90 px-4 pb-3 pt-[max(12px,env(safe-area-inset-top))] backdrop-blur-xl"><div className="mx-auto flex max-w-2xl items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl bg-indigo-500/15 text-indigo-300"><LifeBuoy size={20} /></span><div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold text-white">{data.guild.name}</p><p className="text-[11px] text-slate-500">Customer portal</p></div><span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${role === "OWNER" ? "bg-amber-400/10 text-amber-300" : role === "ASSISTANT" ? "bg-violet-400/10 text-violet-300" : "bg-indigo-400/10 text-indigo-300"}`}>{roleLabels[role]}</span><button type="button" onClick={logout} className="grid h-9 w-9 place-items-center rounded-lg text-slate-500 hover:bg-white/5 hover:text-white" aria-label="Odjava"><LogOut size={17} /></button></div></header>;
+
+  return <div className="min-h-screen bg-[#0b0d13] pb-[calc(82px+env(safe-area-inset-bottom))] text-slate-100">
+    {appHeader}
+    <main className="mx-auto max-w-2xl px-4 pb-6 pt-5">
+      {activeTicket ? <div className="flex min-h-[calc(100dvh-170px)] flex-col overflow-hidden rounded-3xl border border-white/[0.07] bg-[#141722]">
+        <div className="flex items-center gap-3 border-b border-white/[0.06] p-4"><button type="button" onClick={() => setActiveTicket(null)} className="grid h-9 w-9 place-items-center rounded-xl bg-white/[0.04] text-slate-300"><ArrowLeft size={17} /></button><div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold text-white">{activeTicket.subject || "Support ticket"}</p><p className="mt-0.5 text-xs text-slate-500">{activeTicket.status === "OPEN" ? "Otvoren" : "Zatvoren"} · #{activeTicket.channelId?.slice(-6)}</p></div>{activeTicket.status === "OPEN" && <button type="button" onClick={closeTicket} disabled={closing} className="rounded-lg border border-rose-400/15 bg-rose-400/[0.06] px-3 py-2 text-xs font-medium text-rose-300 disabled:opacity-50">{closing ? "Zatvaram…" : "Zatvori"}</button>}</div>
+        <div className="flex-1 space-y-4 overflow-y-auto p-4">{messages.length ? messages.map((message) => <article key={message.id} className={`flex gap-2.5 ${message.authorId === data.user.id ? "flex-row-reverse" : ""}`}><div className="grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded-full bg-indigo-500/15 text-xs font-bold text-indigo-200">{message.avatar ? <img src={message.avatar} alt="" className="h-full w-full object-cover" /> : message.author?.slice(0, 1).toUpperCase()}</div><div className={`max-w-[82%] rounded-2xl px-3 py-2.5 ${message.authorId === data.user.id ? "rounded-tr-md bg-indigo-600/30" : "rounded-tl-md bg-white/[0.045]"}`}><div className="mb-1 flex items-center gap-2"><span className="text-[11px] font-semibold text-slate-300">{message.author}{message.isBot ? " · bot" : ""}</span><span className="text-[10px] text-slate-600">{timeLabel(message.createdAt)}</span></div>{message.content && <p className="whitespace-pre-wrap break-words text-sm leading-5 text-slate-200">{message.content}</p>}{message.embeds?.map((embed, index) => <div key={index} className="mt-2 rounded-lg border-l-2 border-indigo-400 bg-black/10 p-2 text-xs"><strong>{embed.title}</strong><p>{embed.description}</p></div>)}{message.attachments?.map((file) => <a key={file.url} href={file.url} target="_blank" rel="noreferrer" className="mt-2 block text-xs text-indigo-300 underline">📎 {file.name || "Attachment"}</a>)}</div></article>) : <div className="grid h-48 place-items-center text-sm text-slate-500"><span><MessageCircle size={20} className="mx-auto mb-2" />Učitavam poruke…</span></div>}</div>
+        {activeTicket.status === "OPEN" ? <form onSubmit={sendMessage} className="flex items-end gap-2 border-t border-white/[0.06] p-3"><textarea value={messageText} onChange={(event) => setMessageText(event.target.value)} maxLength={2000} rows={1} placeholder="Napiši poruku timu…" className="max-h-32 min-h-11 flex-1 resize-y rounded-xl border border-white/[0.07] bg-[#0d0f17] px-3 py-3 text-sm text-white outline-none placeholder:text-slate-600 focus:border-indigo-400/40" /><button disabled={sending || !messageText.trim()} className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-indigo-500 text-white disabled:opacity-40" aria-label="Pošalji"><Send size={17} /></button></form> : <div className="border-t border-white/[0.06] p-4 text-center text-xs text-slate-500">Ticket je zatvoren. Otvori novi zahtjev ako trebaš dodatnu pomoć.</div>}
+      </div> : <>
+        <section className="relative overflow-hidden rounded-3xl border border-indigo-300/[0.08] bg-gradient-to-br from-[#1c2140] via-[#15192b] to-[#13151f] p-5"><div className="absolute -right-10 -top-16 h-48 w-48 rounded-full bg-indigo-500/15 blur-3xl" /><div className="relative"><div className="flex items-center gap-2 text-xs font-medium text-indigo-200"><Sparkles size={14} /> PERSONAL SUPPORT</div><h1 className="mt-3 text-2xl font-semibold tracking-tight text-white">Dobro došao, {data.user.username}.</h1><p className="mt-1 text-sm leading-5 text-slate-400">Pregledaj naše usluge ili nastavi razgovor s timom.</p><div className="mt-5 flex gap-2"><div className="rounded-xl bg-white/[0.045] px-3 py-2"><p className="text-lg font-semibold text-white">{data.services.length}</p><p className="text-[10px] text-slate-500">dostupnih usluga</p></div><div className="rounded-xl bg-white/[0.045] px-3 py-2"><p className="text-lg font-semibold text-white">{openCount}</p><p className="text-[10px] text-slate-500">otvorenih ticketa</p></div></div></div></section>
+        {tab === "services" ? <section className="mt-6"><div className="mb-3 flex items-end justify-between"><div><p className="text-xs font-medium uppercase tracking-widest text-slate-500">Katalog</p><h2 className="mt-1 text-lg font-semibold text-white">Dostupne usluge</h2></div><span className="text-xs text-slate-500">{data.services.length} ponuda</span></div>{!data.ticketsEnabled && <p className="mb-3 rounded-xl border border-amber-300/10 bg-amber-300/[0.05] p-3 text-xs text-amber-100/70">Ticket sistem je trenutno isključen. Usluge su vidljive, ali novi razgovori se ne mogu otvoriti.</p>}{data.services.length ? <div className="grid gap-3 sm:grid-cols-2">{data.services.map((item) => <button key={item.id} type="button" onClick={() => setService(item)} className="group rounded-2xl border border-white/[0.07] bg-[#141722] p-4 text-left transition hover:-translate-y-0.5 hover:border-indigo-300/25 hover:bg-[#171b2a]"><div className="flex items-start justify-between"><span className="grid h-11 w-11 place-items-center rounded-xl bg-indigo-500/10 text-xl">{item.emoji || "✨"}</span><ArrowUpRight size={17} className="text-slate-600 transition group-hover:text-indigo-300" /></div><h3 className="mt-4 font-semibold text-white">{item.label}</h3><p className="mt-1 min-h-10 text-xs leading-5 text-slate-400">{item.description || "Razgovaraj s našim timom o ovoj usluzi."}</p><div className="mt-3 flex items-center gap-1.5 text-xs font-medium text-indigo-300">Pitaj tim <ChevronRight size={14} /></div></button>)}</div> : <Empty>Trenutno nema objavljenih usluga. Javi se timu za pomoć.</Empty>}</section> : <section className="mt-6"><div className="mb-3 flex items-end justify-between"><div><p className="text-xs font-medium uppercase tracking-widest text-slate-500">Podrška</p><h2 className="mt-1 text-lg font-semibold text-white">{staff ? "Ticket inbox" : "Moji ticketi"}</h2></div><span className="text-xs text-slate-500">{visibleTickets.length} ukupno</span></div>{staff && <input value={filter} onChange={(event) => setFilter(event.target.value)} placeholder="Pretraži po usluzi ili Discord ID-u" className="mb-3 h-11 w-full rounded-xl border border-white/[0.07] bg-[#141722] px-3 text-sm outline-none placeholder:text-slate-600 focus:border-indigo-400/40" />}{visibleTickets.length ? <div className="grid gap-2">{visibleTickets.map((ticket) => <button key={ticket.id} type="button" onClick={() => setActiveTicket(ticket)} className="flex items-center gap-3 rounded-2xl border border-white/[0.07] bg-[#141722] p-3.5 text-left transition hover:border-indigo-300/20"><span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${ticket.status === "OPEN" ? "bg-emerald-400/10 text-emerald-300" : "bg-white/[0.04] text-slate-500"}`}><Ticket size={17} /></span><span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold text-slate-100">{ticket.subject || "Support ticket"}</span><span className="mt-1 block truncate text-[11px] text-slate-500">{staff ? `Discord user ${ticket.openerDiscordId}` : `Otvoren ${dateLabel(ticket.createdAt)}`}</span></span><span className={`rounded-full px-2 py-1 text-[9px] font-semibold ${ticket.status === "OPEN" ? "bg-emerald-400/10 text-emerald-300" : "bg-white/[0.05] text-slate-500"}`}>{ticket.status === "OPEN" ? "OTVOREN" : "ZATVOREN"}</span><ChevronRight size={16} className="text-slate-600" /></button>)}</div> : <Empty>Nema ticket razgovora za prikaz.</Empty>}</section>}
+      </>}
+    </main>
+    {!activeTicket && <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-white/[0.07] bg-[#0b0d13]/95 px-6 pb-[max(10px,env(safe-area-inset-bottom))] pt-2 backdrop-blur-xl"><div className="mx-auto flex max-w-md justify-around"><button type="button" onClick={() => setTab("services")} className={`grid min-w-20 justify-items-center gap-1 rounded-xl px-4 py-1.5 text-[10px] ${tab === "services" ? "text-indigo-300" : "text-slate-500"}`}><PackageOpen size={19} />Usluge</button><button type="button" onClick={() => setTab("tickets")} className={`relative grid min-w-20 justify-items-center gap-1 rounded-xl px-4 py-1.5 text-[10px] ${tab === "tickets" ? "text-indigo-300" : "text-slate-500"}`}><Ticket size={19} />Ticketi{openCount > 0 && <span className="absolute right-3 top-0 h-2 w-2 rounded-full bg-emerald-400" />}</button>{role === "OWNER" && <a href="/dashboard" className="grid min-w-20 justify-items-center gap-1 rounded-xl px-4 py-1.5 text-[10px] text-slate-500"><Shield size={19} />Dashboard</a>}</div></nav>}
+      {service && <div className="fixed inset-0 z-50 grid place-items-end bg-black/70 p-0 backdrop-blur-sm sm:place-items-center sm:p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) setService(null); }}><div className="w-full max-w-lg rounded-t-3xl border border-white/10 bg-[#171a26] p-5 pb-[max(20px,env(safe-area-inset-bottom))] shadow-2xl sm:rounded-3xl"><div className="mb-5 flex items-start gap-3"><span className="grid h-12 w-12 place-items-center rounded-2xl bg-indigo-400/10 text-2xl">{service.emoji || "✨"}</span><div className="min-w-0 flex-1"><p className="text-xs font-medium uppercase tracking-widest text-indigo-300">Novi razgovor</p><h2 className="mt-1 text-lg font-semibold text-white">{service.label}</h2></div><button type="button" onClick={() => setService(null)} className="grid h-9 w-9 place-items-center rounded-xl bg-white/[0.04] text-slate-400"><X size={16} /></button></div><p className="mb-4 text-sm leading-6 text-slate-400">{service.description}</p>{service.services?.length > 0 && <div className="mb-4 flex flex-wrap gap-1.5">{service.services.map((line) => <span key={line} className="rounded-full bg-white/[0.045] px-2.5 py-1 text-[10px] text-slate-400">{line}</span>)}</div>}<label className="grid gap-2 text-xs text-slate-400"><span>Šta želiš pitati tim? <span className="text-slate-600">(opcionalno)</span></span><textarea value={details} onChange={(event) => setDetails(event.target.value)} maxLength={2000} rows={4} placeholder="Napiši par detalja o svom pitanju ili projektu…" className="resize-none rounded-xl border border-white/[0.08] bg-[#0d0f17] p-3 text-sm text-white outline-none placeholder:text-slate-600 focus:border-indigo-400/40" /></label>{!data.ticketsEnabled && <div className="mt-3 rounded-xl bg-amber-300/[0.06] p-3 text-xs text-amber-100/70">Ticket sistem je trenutno isključen.</div>}{data.tickets.some((ticket) => ticket.status === "OPEN" && ticket.openerDiscordId === data.user.id) && <div className="mt-3 flex gap-2 rounded-xl bg-amber-300/[0.06] p-3 text-xs leading-5 text-amber-100/70"><CircleHelp size={15} className="mt-0.5 shrink-0" /><span>Već imaš otvoren ticket. Otvori ga iz taba Ticketi da nastaviš razgovor.</span></div>}<Button onClick={startTicket} disabled={sending || !data.ticketsEnabled || data.tickets.some((ticket) => ticket.status === "OPEN" && ticket.openerDiscordId === data.user.id)} className="mt-4 w-full">{sending ? <LoaderCircle size={16} className="animate-spin" /> : <Plus size={16} />} Otvori ticket</Button><p className="mt-3 flex items-center justify-center gap-1.5 text-[10px] text-slate-600"><LockKeyhole size={11} /> Razgovor je privatan i sinhroniziran s Discordom.</p></div></div>}
+  </div>;
+}

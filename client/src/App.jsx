@@ -12,6 +12,7 @@ import SenderPage from "./pages/SenderPage.jsx";
 import TemplatesPage from "./pages/TemplatesPage.jsx";
 import LogsPage from "./pages/LogsPage.jsx";
 import TicketsPage from "./pages/TicketsPage.jsx";
+import MobilePortalPage from "./pages/MobilePortalPage.jsx";
 import { Button } from "./components/ui.jsx";
 
 function Login() {
@@ -36,11 +37,13 @@ export default function App() {
         const me = await api.get("/api/auth/me");
         setUser(me.data);
 
-        try {
-          const guilds = await api.get("/api/guilds");
-          setGuilds(guilds.data);
-        } catch (error) {
-          toast.error(error.response?.data?.message || "Could not load your Discord servers.");
+        if (window.location.pathname !== "/app") {
+          try {
+            const guilds = await api.get("/api/guilds");
+            setGuilds(guilds.data);
+          } catch (error) {
+            toast.error(error.response?.data?.message || "Could not load your Discord servers.");
+          }
         }
       } catch {
         setUser(null);
@@ -66,6 +69,7 @@ export default function App() {
 
   return (
     <Routes>
+      <Route path="/app" element={<MobilePortalPage />} />
       <Route path="/" element={user ? <Navigate to="/dashboard" /> : <Login />} />
       <Route path="/dashboard" element={user ? <Layout /> : <Navigate to="/" />}>
         <Route index element={<StatusPage />} />

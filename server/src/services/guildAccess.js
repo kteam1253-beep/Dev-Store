@@ -2,6 +2,7 @@ import { prisma } from "../config/prisma.js";
 import { getManageableGuilds } from "./discordApi.js";
 import { getBotClient } from "../bot/client.js";
 import { HttpError } from "../utils/http.js";
+import { mobileRoleIds } from "./mobileAccess.js";
 
 const guildCache = new Map();
 const guildCacheTtlMs = 60 * 1000;
@@ -27,6 +28,14 @@ export const syncUserGuilds = async (user) => {
   const client = getBotClient();
   const botGuildIds = new Set(client.guilds.cache.map((guild) => guild.id));
   const guilds = await getCachedManageableGuilds(user, botGuildIds);
+
+  for (const discordGuild of client.guilds.cache.values()) {
+    if (guilds.some((guild) => guild.id === discordGuild.id) || !discordGuild.roles.cache.has(mobileRoleIds.owner)) continue;
+    const member = await discordGuild.members.fetch({ user: user.discordId, force: true }).catch(() => null);
+    if (member?.roles.cache.has(mobileRoleIds.owner)) {
+      guilds.push({ id: discordGuild.id, name: discordGuild.name, icon: discordGuild.icon, owner: true, botJoined: true });
+    }
+  }
 
   for (const guild of guilds) {
     try {

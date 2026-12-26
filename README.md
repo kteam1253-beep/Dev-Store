@@ -91,3 +91,13 @@ client/
 - Template editing is supported at the API level through `PUT /api/templates/embeds/:id` and `PUT /api/templates/buttons/:id`; the current UI includes save, duplicate, delete, and search.
 - Button custom IDs are sent to Discord and ready for future interaction handlers.
 - Logs are persisted in MySQL and shown in the dashboard.
+
+## Mobile Portal
+
+The role-based mobile portal is available at `/app` on the deployed service and can be installed from a mobile browser using its **Add to Home Screen** option. It uses the same Discord OAuth callback as the dashboard.
+
+- `1510695446039887882` (Vlasnik): full dashboard access and all mobile tickets.
+- `1510700217920651445` (Pomoćnik): mobile ticket inbox, replies, and ticket closure.
+- `1510700556275159260` (Novi Član): service catalog and their own ticket conversations.
+
+The bot must be in the Discord server with **Server Members Intent** enabled in the Discord Developer Portal. Services shown in the mobile catalog come from the dashboard's ticket categories. Conversations use the same Discord ticket channels and database records as the bot.

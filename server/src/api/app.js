@@ -14,6 +14,7 @@ import { messageRouter } from "../routes/message.routes.js";
 import { statusRouter } from "../routes/status.routes.js";
 import { logRouter } from "../routes/log.routes.js";
 import { ticketRouter } from "../routes/ticket.routes.js";
+import { mobileRouter } from "../routes/mobile.routes.js";
 
 export const createApp = () => {
   const app = express();
@@ -38,6 +39,7 @@ export const createApp = () => {
   app.use("/api/status", statusRouter);
   app.use("/api/logs", logRouter);
   app.use("/api/tickets", ticketRouter);
+  app.use("/api/mobile", mobileRouter);
 
   if (isProduction) {
     app.use(express.static(clientDist));
