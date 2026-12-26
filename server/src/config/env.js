@@ -16,7 +16,7 @@ const schema = z.object({
   DISCORD_BOT_TOKEN: z.string().min(1),
   DISCORD_REDIRECT_URI: z.string().url(),
   DISCORD_PUBLIC_KEY: z.string().optional(),
-  RAILWAY_PUBLIC_DOMAIN: z.string().optional()
+  NORTHFLANK_PUBLIC_DOMAIN: z.string().optional()
 });
 
 export const env = schema.parse(process.env);

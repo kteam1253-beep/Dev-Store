@@ -1,0 +1,11 @@
+{
+  "$schema": "https://northflank.com/schemas/service.json",
+  "buildSettings": {
+    "dockerfilePath": "Dockerfile",
+    "dockerContextPath": "."
+  },
+  "deployment": {
+    "instances": 1,
+    "internal": false
+  }
+}

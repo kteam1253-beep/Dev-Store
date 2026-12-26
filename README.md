@@ -46,25 +46,31 @@ https://discord.com/oauth2/authorize?client_id=YOUR_CLIENT_ID&permissions=8&scop
 
 Administrator permission is easiest for first deployment. Reduce permissions later if your server policy requires it.
 
-## Railway Deployment
+## Northflank Deployment
 
-1. Create a Railway project and add a MySQL database.
-2. Deploy this repository.
-3. Set environment variables from `.env.example`.
-4. Set these production URLs:
+1. Create a Northflank project and deploy this repository as a combined API and dashboard service using the included `Dockerfile` (repository root as build context).
+2. Add the Northflank MySQL database and connect the service to it. Copy the database's internal host, username, password, and database name into `DATABASE_URL`:
+
+```text
+mysql://USERNAME:PASSWORD@HOST:PORT/DATABASE
+```
+
+Use the internal hostname and port shown by Northflank. URL-encode special characters in the username and password. Keep this value in Northflank secrets/environment variables; do not commit it.
+
+3. Configure the service to listen on port `4000` (or use the `PORT` provided by Northflank). Set the required environment variables from `.env.example`, including the Discord application credentials and strong `JWT_SECRET` and `COOKIE_SECRET` values.
+4. Once Northflank assigns a public service URL, set these values to that same URL:
 
 ```env
-CLIENT_URL=https://your-service.up.railway.app
-API_URL=https://your-service.up.railway.app
-DISCORD_REDIRECT_URI=https://your-service.up.railway.app/api/auth/discord/callback
+CLIENT_URL=https://your-service.northflank.app
+API_URL=https://your-service.northflank.app
+VITE_API_URL=https://your-service.northflank.app
+DISCORD_REDIRECT_URI=https://your-service.northflank.app/api/auth/discord/callback
 NODE_ENV=production
 ```
 
-5. Add the production redirect URI to the Discord application OAuth2 settings.
+5. Add the production redirect URI to the Discord application's OAuth2 settings and expose port `4000` publicly on the service.
 
-Railway uses the included `Dockerfile` and runs Prisma migrations before starting the server.
-
-Latest deployment note: Railway should deploy the `main` branch from this repository.
+The app applies its SQL migrations during startup. The dashboard assets are compiled into the same Docker image and served by the API, so one public service URL can be used for both `CLIENT_URL` and `API_URL`.
 
 ## Project Structure
 
