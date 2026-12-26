@@ -28,7 +28,15 @@ const getMigrationStatements = () =>
     });
 
 export const ensureDatabaseSchema = async () => {
-  const connection = await mysql.createConnection(env.DATABASE_URL);
+  const databaseUrl = new URL(env.DATABASE_URL);
+  const connection = await mysql.createConnection({
+    host: databaseUrl.hostname,
+    port: Number(databaseUrl.port || 3306),
+    user: decodeURIComponent(databaseUrl.username),
+    password: decodeURIComponent(databaseUrl.password),
+    database: decodeURIComponent(databaseUrl.pathname.slice(1)),
+    ssl: { rejectUnauthorized: true }
+  });
 
   try {
     for (const statement of getMigrationStatements()) {
