@@ -53,7 +53,11 @@ const buildPanelPayload = (setting) => {
 
 ticketRouter.get("/:guildId", asyncHandler(async (req, res) => {
   const guild = await requireManageableGuild(req.user, req.params.guildId);
-  const tickets = await prisma.ticket.findMany({ where: { guildId: guild.id }, orderBy: { updatedAt: "desc" } });
+  const tickets = await prisma.ticket.findMany({
+    where: { guildId: guild.id },
+    orderBy: { updatedAt: "desc" },
+    include: { openerUser: { select: { email: true, username: true } } }
+  });
   res.json(tickets);
 }));
 

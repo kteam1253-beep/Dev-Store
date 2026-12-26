@@ -20,13 +20,14 @@ export const resolveMobileAccess = async (user) => {
   const guild = client.guilds.cache.find((candidate) => roleIds.some((roleId) => candidate.roles.cache.has(roleId)));
   if (!guild) throw new HttpError(503, "The Discord server for the mobile portal is not connected to the bot.");
 
-  const member = await guild.members.fetch({ user: user.discordId, force: true }).catch(() => null);
-  if (!member) throw new HttpError(403, "Join the DevCore Discord server to use this portal.");
-
-  let role = null;
-  if (member.roles.cache.has(mobileRoleIds.owner)) role = "OWNER";
-  else if (member.roles.cache.has(mobileRoleIds.assistant)) role = "ASSISTANT";
-  else if (member.roles.cache.has(mobileRoleIds.member)) role = "MEMBER";
+  const member = user.discordId
+    ? await guild.members.fetch({ user: user.discordId, force: true }).catch(() => null)
+    : null;
+  let role = user.discordId ? null : "MEMBER";
+  if (user.discordId && !member) throw new HttpError(403, "Join the DevCore Discord server to use this portal.");
+  if (member?.roles.cache.has(mobileRoleIds.owner)) role = "OWNER";
+  else if (member?.roles.cache.has(mobileRoleIds.assistant)) role = "ASSISTANT";
+  else if (member?.roles.cache.has(mobileRoleIds.member)) role = "MEMBER";
   if (!role) throw new HttpError(403, "Your Discord account does not have a portal access role.");
 
   const savedGuild = await prisma.guild.upsert({
@@ -41,10 +42,12 @@ export const resolveMobileAccess = async (user) => {
     create: { guildId: savedGuild.id }
   });
 
-  return { client, guild, member, savedGuild, setting, role };
+  return { client, guild, member, user, savedGuild, setting, role };
 };
 
 export const isMobileStaff = (access) => access.role === "OWNER" || access.role === "ASSISTANT";
 
 export const canAccessMobileTicket = (access, ticket) =>
-  isMobileStaff(access) || ticket.openerDiscordId === access.member.id;
+  isMobileStaff(access) || (access.user.discordId
+    ? ticket.openerDiscordId === access.user.discordId
+    : ticket.openerUserId === access.user.id);

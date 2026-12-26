@@ -70,8 +70,8 @@ export default function App() {
   return (
     <Routes>
       <Route path="/app" element={<MobilePortalPage />} />
-      <Route path="/" element={user ? <Navigate to="/dashboard" /> : <Login />} />
-      <Route path="/dashboard" element={user ? <Layout /> : <Navigate to="/" />}>
+      <Route path="/" element={user ? <Navigate to={user.discordId ? "/dashboard" : "/app"} /> : <Login />} />
+      <Route path="/dashboard" element={user ? (user.discordId ? <Layout /> : <Navigate to="/app" />) : <Navigate to="/" />}>
         <Route index element={<StatusPage />} />
         <Route path="settings" element={<SettingsPage />} />
         <Route path="builder" element={<EmbedBuilderPage />} />

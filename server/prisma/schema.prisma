@@ -9,18 +9,21 @@ datasource db {
 
 model User {
   id              String   @id @default(cuid())
-  discordId       String   @unique
+  discordId       String?  @unique
+  email           String?  @unique
+  passwordHash    String?  @db.VarChar(255)
   username        String
   discriminator   String?
   avatar          String?
-  accessToken     String   @db.Text
-  refreshToken    String   @db.Text
-  tokenExpiresAt  DateTime
+  accessToken     String?  @db.Text
+  refreshToken    String?  @db.Text
+  tokenExpiresAt  DateTime?
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
   embeds          Embed[]
   buttons         ButtonTemplate[]
   logs            Log[]
+  tickets         Ticket[]
 }
 
 model Guild {
@@ -107,7 +110,9 @@ model Ticket {
   id              String       @id @default(cuid())
   guildId         String
   guild           Guild        @relation(fields: [guildId], references: [id], onDelete: Cascade)
-  openerDiscordId String
+  openerDiscordId String?
+  openerUserId    String?
+  openerUser      User?        @relation(fields: [openerUserId], references: [id], onDelete: SetNull)
   channelId       String?      @unique
   subject         String?
   status          TicketStatus @default(OPEN)

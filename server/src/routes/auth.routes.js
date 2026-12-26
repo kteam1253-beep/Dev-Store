@@ -1,10 +1,14 @@
 import { Router } from "express";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import bcrypt from "bcryptjs";
+import rateLimit from "express-rate-limit";
+import { z } from "zod";
 import { env, isProduction } from "../config/env.js";
 import { prisma } from "../config/prisma.js";
 import { asyncHandler, HttpError } from "../utils/http.js";
 import { exchangeCode, fetchCurrentUser } from "../services/discordApi.js";
 import { signJwt, requireAuth } from "../middleware/auth.js";
+import { validateBody } from "../middleware/validate.js";
 
 export const authRouter = Router();
 
@@ -34,8 +38,41 @@ const cookieOptions = {
   httpOnly: true,
   sameSite: isProduction ? "none" : "lax",
   secure: isProduction,
-  maxAge: 7 * 24 * 60 * 60 * 1000
+  maxAge: 30 * 24 * 60 * 60 * 1000
 };
+
+const emailCredentials = z.object({
+  email: z.string().trim().email().max(254).transform((email) => email.toLowerCase()),
+  password: z.string().min(10).max(128)
+});
+const emailAuthLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { message: "Too many sign-in attempts. Try again in 15 minutes." }
+});
+
+authRouter.post("/register", emailAuthLimiter, validateBody(emailCredentials), asyncHandler(async (req, res) => {
+  const { email, password } = req.body;
+  const existing = await prisma.user.findUnique({ where: { email } });
+  if (existing) throw new HttpError(409, "An account with this email already exists. Sign in instead.");
+
+  const passwordHash = await bcrypt.hash(password, 12);
+  const username = email.slice(0, email.indexOf("@")).slice(0, 80) || "Korisnik";
+  const user = await prisma.user.create({ data: { email, passwordHash, username } });
+  res.cookie("token", signJwt(user), cookieOptions);
+  res.status(201).json({ ok: true });
+}));
+
+authRouter.post("/login", emailAuthLimiter, validateBody(emailCredentials), asyncHandler(async (req, res) => {
+  const { email, password } = req.body;
+  const user = await prisma.user.findUnique({ where: { email } });
+  const valid = user?.passwordHash ? await bcrypt.compare(password, user.passwordHash) : false;
+  if (!valid) throw new HttpError(401, "Email or password is incorrect.");
+  res.cookie("token", signJwt(user), cookieOptions);
+  res.json({ ok: true });
+}));
 
 const redirectToDiscord = (destination, res) => {
   const params = new URLSearchParams({
@@ -87,6 +124,7 @@ authRouter.get("/me", requireAuth, (req, res) => {
   res.json({
     id: req.user.id,
     discordId: req.user.discordId,
+    email: req.user.email,
     username: req.user.username,
     avatar: req.user.avatar
   });

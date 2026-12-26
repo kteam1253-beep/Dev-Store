@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
-import { ArrowLeft, ArrowUpRight, ChevronRight, CircleHelp, Download, LifeBuoy, LoaderCircle, LockKeyhole, LogOut, Menu, MessageCircle, PackageOpen, Plus, Send, Shield, Sparkles, Ticket, X } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, ChevronRight, CircleHelp, Download, LifeBuoy, LoaderCircle, LockKeyhole, LogOut, Mail, Menu, MessageCircle, PackageOpen, Plus, Send, Shield, Sparkles, Ticket, X } from "lucide-react";
 import { api } from "../lib/api.js";
 import { Button, Empty } from "../components/ui.jsx";
 
@@ -26,6 +26,11 @@ export default function MobilePortalPage() {
   const [sending, setSending] = useState(false);
   const [closing, setClosing] = useState(false);
   const [filter, setFilter] = useState("");
+  const [emailMode, setEmailMode] = useState("login");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [authError, setAuthError] = useState("");
+  const [authLoading, setAuthLoading] = useState(false);
 
   const loadPortal = useCallback(async (silent = false) => {
     if (!silent) setBusy(true);
@@ -85,7 +90,7 @@ export default function MobilePortalPage() {
   const staff = role === "OWNER" || role === "ASSISTANT";
   const visibleTickets = useMemo(() => (data?.tickets || []).filter((item) => {
     const query = filter.toLowerCase().trim();
-    return !query || `${item.subject || ""} ${item.openerDiscordId || ""}`.toLowerCase().includes(query);
+    return !query || `${item.subject || ""} ${item.openerDiscordId || item.openerUser?.email || ""}`.toLowerCase().includes(query);
   }), [data?.tickets, filter]);
 
   const startTicket = async () => {
@@ -150,6 +155,20 @@ export default function MobilePortalPage() {
     setFailed(false);
   };
 
+  const submitEmailAuth = async (event) => {
+    event.preventDefault();
+    setAuthLoading(true);
+    setAuthError("");
+    try {
+      await api.post(`/api/auth/${emailMode === "register" ? "register" : "login"}`, { email, password });
+      await loadPortal();
+    } catch (error) {
+      setAuthError(error.response?.data?.message || "Prijava nije uspjela. Pokušaj ponovo.");
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
   const installApp = async () => {
     if (installed) {
       toast("Aplikacija je već instalirana.");
@@ -167,8 +186,7 @@ export default function MobilePortalPage() {
   };
 
   if (busy) return <div className="min-h-screen bg-[#0b0d13] px-5 py-20 text-slate-400"><div className="mx-auto grid max-w-sm justify-items-center gap-3"><LoaderCircle className="animate-spin text-indigo-300" /><p>Učitavam Discord portal…</p></div></div>;
-  if (!data) return <div className="relative grid min-h-screen place-items-center overflow-hidden bg-[#0b0d13] px-5 text-white"><div className="absolute -top-32 h-96 w-96 rounded-full bg-indigo-600/20 blur-3xl" /><div className="relative w-full max-w-sm rounded-3xl border border-white/[0.08] bg-[#151824] p-7 text-center shadow-2xl"><span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-indigo-500/15 text-indigo-300"><LifeBuoy size={26} /></span><h1 className="mt-5 text-2xl font-semibold">DevCore portal</h1><p className="mt-2 text-sm leading-6 text-slate-400">Prijavi se Discord računom. Pristup i sadržaj određuju role na našem Discord serveru.</p>{failed && <p className="mt-4 rounded-xl border border-rose-400/15 bg-rose-400/[0.06] p-3 text-left text-xs leading-5 text-rose-200">{failureMessage} Ako se radi o grešci servera, provjeri da je bot online i da ima Server Members Intent.</p>}<a href={`${api.defaults.baseURL}/api/auth/discord/mobile`} className="mt-6 flex h-12 items-center justify-center gap-2 rounded-xl bg-[#5865f2] px-4 text-sm font-semibold transition hover:bg-[#4752c4]"><Shield size={17} /> Nastavi s Discordom</a><p className="mt-4 text-xs text-slate-600">Sigurna prijava preko Discord OAuth2</p></div></div>;
-
+  if (!data) return <div className="relative grid min-h-screen place-items-center overflow-hidden bg-[#0b0d13] px-5 py-10 text-white"><div className="absolute -top-32 h-96 w-96 rounded-full bg-indigo-600/20 blur-3xl" /><div className="relative w-full max-w-md rounded-3xl border border-white/[0.08] bg-[#151824] p-6 shadow-2xl sm:p-8"><div className="text-center"><span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-indigo-500/15 text-indigo-300"><LifeBuoy size={26} /></span><h1 className="mt-4 text-2xl font-semibold">DevCore portal</h1><p className="mt-2 text-sm leading-6 text-slate-400">Prijavi se Discordom ili koristi email račun za usluge i podršku.</p></div>{failed && <p className="mt-4 rounded-xl border border-rose-400/15 bg-rose-400/[0.06] p-3 text-xs leading-5 text-rose-200">{failureMessage} Ako se radi o grešci servera, provjeri da je bot online i da ima Server Members Intent.</p>}<a href={api.defaults.baseURL + "/api/auth/discord/mobile"} className="mt-5 flex h-12 items-center justify-center gap-2 rounded-xl bg-[#5865f2] px-4 text-sm font-semibold transition hover:bg-[#4752c4]"><Shield size={17} /> Nastavi s Discordom</a><div className="my-5 flex items-center gap-3 text-[10px] uppercase tracking-widest text-slate-600"><span className="h-px flex-1 bg-white/[0.07]" />ili emailom<span className="h-px flex-1 bg-white/[0.07]" /></div><div className="grid grid-cols-2 rounded-xl bg-[#0d0f17] p-1"><button type="button" onClick={() => { setEmailMode("login"); setAuthError(""); }} className={emailMode === "login" ? "rounded-lg py-2.5 text-xs font-semibold text-white bg-white/[0.08]" : "rounded-lg py-2.5 text-xs font-semibold text-slate-500"}>Prijava</button><button type="button" onClick={() => { setEmailMode("register"); setAuthError(""); }} className={emailMode === "register" ? "rounded-lg py-2.5 text-xs font-semibold text-white bg-white/[0.08]" : "rounded-lg py-2.5 text-xs font-semibold text-slate-500"}>Registracija</button></div><form onSubmit={submitEmailAuth} className="mt-4 grid gap-3"><label className="grid gap-1.5 text-xs font-medium text-slate-400">Email<div className="flex h-11 items-center gap-2 rounded-xl border border-white/[0.08] bg-[#0d0f17] px-3 focus-within:border-indigo-400/40"><Mail size={15} className="text-slate-600" /><input type="email" autoComplete="email" required maxLength={254} value={email} onChange={(event) => setEmail(event.target.value)} placeholder="ime@primjer.com" className="min-w-0 flex-1 bg-transparent text-sm text-white outline-none placeholder:text-slate-600" /></div></label><label className="grid gap-1.5 text-xs font-medium text-slate-400">Lozinka<div className="flex h-11 items-center gap-2 rounded-xl border border-white/[0.08] bg-[#0d0f17] px-3 focus-within:border-indigo-400/40"><LockKeyhole size={15} className="text-slate-600" /><input type="password" autoComplete={emailMode === "register" ? "new-password" : "current-password"} required minLength={emailMode === "register" ? 10 : 1} maxLength={128} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Najmanje 10 znakova" className="min-w-0 flex-1 bg-transparent text-sm text-white outline-none placeholder:text-slate-600" /></div></label>{authError && <p className="rounded-xl border border-rose-400/15 bg-rose-400/[0.06] p-3 text-xs text-rose-200">{authError}</p>}<button disabled={authLoading} className="mt-1 flex h-11 items-center justify-center gap-2 rounded-xl bg-indigo-500 text-sm font-semibold text-white transition hover:bg-indigo-400 disabled:opacity-50">{authLoading && <LoaderCircle size={16} className="animate-spin" />}{emailMode === "register" ? "Kreiraj račun" : "Prijavi se emailom"}</button></form><p className="mt-4 text-center text-[10px] leading-5 text-slate-600">Prijava ostaje aktivna do 30 dana. Email računi imaju pristup člana; administratorske ovlasti određuju Discord role.</p></div></div>;
   const openCount = data.tickets.filter((ticket) => ticket.status === "OPEN").length;
   const appHeader = <header className="sticky top-0 z-30 border-b border-white/[0.06] bg-[#0b0d13]/90 px-4 pb-3 pt-[max(12px,env(safe-area-inset-top))] backdrop-blur-xl"><div className="mx-auto flex max-w-6xl items-center gap-2 sm:gap-3"><button type="button" onClick={() => setMenuOpen(true)} aria-label="Otvori navigaciju" aria-expanded={menuOpen} className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-white/[0.07] bg-white/[0.025] text-slate-300 transition hover:border-indigo-300/20 hover:bg-indigo-400/10 hover:text-white"><Menu size={20} /></button><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-indigo-500/15 text-indigo-300"><LifeBuoy size={20} /></span><div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold text-white">{data.guild.name}</p><p className="text-[11px] text-slate-500">Customer portal</p></div><span className={`hidden rounded-full px-2.5 py-1 text-[10px] font-semibold sm:inline-flex ${role === "OWNER" ? "bg-amber-400/10 text-amber-300" : role === "ASSISTANT" ? "bg-violet-400/10 text-violet-300" : "bg-indigo-400/10 text-indigo-300"}`}>{roleLabels[role]}</span>{!installed && <button type="button" onClick={installApp} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-indigo-300/15 bg-indigo-400/[0.07] px-2.5 text-[11px] font-semibold text-indigo-200 transition hover:bg-indigo-400/[0.13] sm:px-3 sm:text-xs"><Download size={15} /><span>Preuzmi aplikaciju</span></button>}<button type="button" onClick={logout} className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-slate-500 hover:bg-white/5 hover:text-white" aria-label="Odjava"><LogOut size={17} /></button></div></header>;
 

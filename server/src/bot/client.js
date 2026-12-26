@@ -107,15 +107,16 @@ export const sendLogTranscript = async (guild, channel, setting, action, actor) 
   if (!logChannel?.isTextBased()) return null;
 
   const ownerId = getTicketOwnerId(channel);
+  const portalEmail = channel?.topic?.match(/portalemail:([^\s]+)/)?.[1];
   const attachment = await createTranscriptAttachment(channel);
   const embed = new EmbedBuilder()
     .setTitle(`📄 Ticket Transcript - ${action}`)
     .setColor(BRAND_COLOR)
     .addFields(
       { name: "Kanal", value: `${channel.name} (${channel.id})`, inline: false },
-      { name: "Korisnik", value: ownerId ? `<@${ownerId}> (${ownerId})` : "Nepoznato", inline: true },
+      { name: "Korisnik", value: ownerId ? `<@${ownerId}> (${ownerId})` : portalEmail || "Nepoznato", inline: true },
       { name: "Akcija", value: action, inline: true },
-      { name: "Izvršio", value: `${actor} (${actor.id})`, inline: true }
+      { name: "Izvršio", value: `${actor?.username || actor?.tag || "Korisnik"} (${actor?.id || "Portal"})`, inline: true }
     )
     .setTimestamp();
 

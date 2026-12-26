@@ -25,14 +25,21 @@ mobileRouter.get("/bootstrap", asyncHandler(async (req, res) => {
   const access = await resolveMobileAccess(req.user);
   const where = isMobileStaff(access)
     ? { guildId: access.savedGuild.id }
-    : { guildId: access.savedGuild.id, openerDiscordId: access.member.id };
-  const tickets = await prisma.ticket.findMany({ where, orderBy: { updatedAt: "desc" }, take: 100 });
-  const avatar = access.member.user.avatar
+    : access.user.discordId
+      ? { guildId: access.savedGuild.id, openerDiscordId: access.user.discordId }
+      : { guildId: access.savedGuild.id, openerUserId: access.user.id };
+  const tickets = await prisma.ticket.findMany({
+    where,
+    orderBy: { updatedAt: "desc" },
+    take: 100,
+    include: { openerUser: { select: { email: true, username: true } } }
+  });
+  const avatar = access.member?.user.avatar
     ? `https://cdn.discordapp.com/avatars/${access.member.id}/${access.member.user.avatar}.png?size=128`
     : null;
   res.json({
     role: access.role,
-    user: { id: access.member.id, username: access.member.user.username, avatar },
+    user: { id: access.user.discordId || access.user.id, username: access.member?.user.username || access.user.username, email: access.user.email, avatar },
     guild: { id: access.guild.id, name: access.guild.name, icon: access.guild.icon },
     ticketsEnabled: access.setting.ticketsEnabled,
     services: Array.isArray(access.setting.ticketCategories) ? access.setting.ticketCategories : [],
@@ -48,7 +55,11 @@ mobileRouter.post("/tickets", validateBody(ticketInput), asyncHandler(async (req
   if (!category) throw new HttpError(404, "This service is no longer available.");
 
   const existing = await prisma.ticket.findFirst({
-    where: { guildId: access.savedGuild.id, openerDiscordId: access.member.id, status: "OPEN" }
+    where: {
+      guildId: access.savedGuild.id,
+      status: "OPEN",
+      ...(access.user.discordId ? { openerDiscordId: access.user.discordId } : { openerUserId: access.user.id })
+    }
   });
   if (existing) throw new HttpError(409, "You already have an open ticket.", { ticketId: existing.id });
 
@@ -58,20 +69,26 @@ mobileRouter.post("/tickets", validateBody(ticketInput), asyncHandler(async (req
     mobileRoleIds.assistant
   ])];
   const channel = await access.guild.channels.create({
-    name: `ticket-${access.member.user.username.toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/-+/g, "-").slice(0, 75)}`,
+    name: `ticket-${(access.member?.user.username || access.user.username).toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/-+/g, "-").slice(0, 75)}`,
     type: ChannelType.GuildText,
     parent: category.categoryId || access.setting.ticketCategoryId || undefined,
-    topic: `DEVCORE_TICKET owner:${access.member.id} category:${category.id} status:open`,
+    topic: `DEVCORE_TICKET owner:${access.user.discordId || ""} portaluser:${access.user.id} portalemail:${access.user.email || ""} category:${category.id} status:open`,
     permissionOverwrites: [
       { id: access.guild.id, deny: [PermissionFlagsBits.ViewChannel] },
-      { id: access.member.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory, PermissionFlagsBits.AttachFiles, PermissionFlagsBits.EmbedLinks] },
+      ...(access.member ? [{ id: access.member.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory, PermissionFlagsBits.AttachFiles, PermissionFlagsBits.EmbedLinks] }] : []),
       ...staffRoleIds.map((id) => ({ id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory, PermissionFlagsBits.AttachFiles, PermissionFlagsBits.EmbedLinks, PermissionFlagsBits.ManageMessages] })),
       { id: access.client.user.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory, PermissionFlagsBits.AttachFiles, PermissionFlagsBits.EmbedLinks, PermissionFlagsBits.ManageChannels, PermissionFlagsBits.ManageMessages] }
     ]
   });
 
   const ticket = await prisma.ticket.create({
-    data: { guildId: access.savedGuild.id, openerDiscordId: access.member.id, channelId: channel.id, subject: category.label }
+    data: {
+      guildId: access.savedGuild.id,
+      openerDiscordId: access.user.discordId,
+      openerUserId: access.user.discordId ? null : access.user.id,
+      channelId: channel.id,
+      subject: category.label
+    }
   });
   const serviceList = Array.isArray(category.services) && category.services.length
     ? category.services.map((service) => `• ${service}`).join("\n")
@@ -81,16 +98,16 @@ mobileRouter.post("/tickets", validateBody(ticketInput), asyncHandler(async (req
     .setDescription(req.body.details || "Opiši svoj zahtjev što detaljnije kako bi ti tim mogao pomoći.")
     .setColor(0x5865f2)
     .addFields(
-      { name: "Korisnik", value: `<@${access.member.id}>`, inline: true },
+      { name: "Korisnik", value: access.member ? `<@${access.member.id}>` : `${access.user.username} (${access.user.email})`, inline: true },
       { name: "Usluga", value: category.label, inline: true },
       { name: "Uključeno", value: serviceList.slice(0, 1024), inline: false }
     )
     .setTimestamp();
   await channel.send({
-    content: `<@${access.member.id}> ${staffRoleIds.map((id) => `<@&${id}>`).join(" ")}`,
+    content: `${access.member ? `<@${access.member.id}> ` : ""}${staffRoleIds.map((id) => `<@&${id}>`).join(" ")}`,
     embeds: [embed],
     components: buildTicketButtons(),
-    allowedMentions: { users: [access.member.id], roles: staffRoleIds }
+    allowedMentions: { users: access.member ? [access.member.id] : [], roles: staffRoleIds }
   });
 
   res.status(201).json({ ...ticket, channelUrl: `https://discord.com/channels/${access.guild.id}/${channel.id}` });
@@ -123,7 +140,7 @@ mobileRouter.post("/tickets/:ticketId/messages", validateBody(messageInput), asy
   const channel = await access.guild.channels.fetch(ticket.channelId).catch(() => null);
   if (!channel?.isTextBased()) throw new HttpError(404, "Discord ticket channel is unavailable.");
   const message = await channel.send({
-    content: `**${access.member.user.username} · Portal:**\n${req.body.content}`,
+    content: `**${access.member?.user.username || access.user.username} · Portal:**\n${req.body.content}`,
     allowedMentions: { parse: [] }
   });
   res.status(201).json({ id: message.id, createdAt: message.createdAt });
@@ -135,11 +152,12 @@ mobileRouter.post("/tickets/:ticketId/close", asyncHandler(async (req, res) => {
   if (ticket.status === "CLOSED") return res.json({ ...ticket, status: "CLOSED" });
   const channel = await access.guild.channels.fetch(ticket.channelId).catch(() => null);
   if (!channel?.isTextBased()) throw new HttpError(404, "Discord ticket channel is unavailable.");
-  await sendLogTranscript(access.guild, channel, access.setting, "Zatvoren iz mobilne aplikacije", access.member.user).catch((error) => {
+  const actor = access.member?.user || { id: access.user.id, username: access.user.email || access.user.username };
+  await sendLogTranscript(access.guild, channel, access.setting, "Zatvoren iz mobilne aplikacije", actor).catch((error) => {
     console.error("Mobile ticket transcript failed:", error.message);
   });
-  await channel.permissionOverwrites.edit(ticket.openerDiscordId, { SendMessages: false, AttachFiles: false }).catch(() => undefined);
-  const opener = await access.guild.members.fetch(ticket.openerDiscordId).catch(() => null);
+  if (ticket.openerDiscordId) await channel.permissionOverwrites.edit(ticket.openerDiscordId, { SendMessages: false, AttachFiles: false }).catch(() => undefined);
+  const opener = ticket.openerDiscordId ? await access.guild.members.fetch(ticket.openerDiscordId).catch(() => null) : null;
   await opener?.send({ embeds: [new EmbedBuilder()
     .setTitle("🔒 Ticket zatvoren")
     .setDescription(`Tvoj ticket **#${channel.name}** je zatvoren. Transcript je spremljen u log kanal.`)
