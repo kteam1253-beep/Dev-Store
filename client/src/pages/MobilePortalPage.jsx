@@ -21,7 +21,7 @@ const authText = {
     support: "Podrška", serverHint: "Ako se radi o grešci servera, provjeri da je bot online i da ima Server Members Intent.",
     contactTitle: "Kontaktiraj podršku", contactIntro: "Sastavi poruku za DevCore podršku.", contactTo: "Primatelj",
     contactSubject: "Predmet", contactMessage: "Poruka", contactPlaceholder: "Opiši kako ti možemo pomoći…",
-    contactDefaultSubject: "Upit za DevCore podršku", contactSend: "Otvori email za slanje", contactCancel: "Odustani"
+    contactDefaultSubject: "Upit za DevCore podršku", contactSend: "Otvori Gmail za slanje", contactCancel: "Odustani"
   },
   en: {
     title: "DevCore portal", newPassword: "New password", forgotTitle: "Password recovery",
@@ -39,7 +39,7 @@ const authText = {
     support: "Support", serverHint: "If this is a server error, check that the bot is online and has the Server Members Intent.",
     contactTitle: "Contact support", contactIntro: "Write a message to DevCore support.", contactTo: "To",
     contactSubject: "Subject", contactMessage: "Message", contactPlaceholder: "Tell us how we can help…",
-    contactDefaultSubject: "DevCore support request", contactSend: "Open email to send", contactCancel: "Cancel"
+    contactDefaultSubject: "DevCore support request", contactSend: "Open Gmail to send", contactCancel: "Cancel"
   }
 };
 
@@ -265,8 +265,8 @@ export default function MobilePortalPage() {
     event.preventDefault();
     const subject = supportSubject.trim() || text.contactDefaultSubject;
     const body = [supportMessage.trim(), email ? `${text.email}: ${email}` : ""].filter(Boolean).join("\n\n");
-    const mailto = `mailto:devcorestudio28@gmail.com?${new URLSearchParams({ subject, body })}`;
-    window.open(mailto, "_blank", "noopener,noreferrer");
+    const composeUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent("devcorestudio28@gmail.com")}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+    window.open(composeUrl, "_blank", "popup,width=900,height=700");
     setSupportOpen(false);
   };
 
