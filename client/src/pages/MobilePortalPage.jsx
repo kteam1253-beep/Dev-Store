@@ -33,7 +33,7 @@ const authText = {
     contactReply: "Napiši odgovor…",
     contactClosed: "Razgovor je zatvorila administracija.",
     usersNav: "Korisnici", usersTitle: "Email korisnici", usersSubtitle: "Računi registrirani email adresom.",
-    userCreated: "Račun kreiran", userDetails: "Detalji korisnika", passwordNotVisible: "Lozinke se ne spremaju čitljive i nisu dostupne za prikaz. Korisnik može postaviti novu preko reset linka.",
+    userCreated: "Račun kreiran", userDetails: "Detalji korisnika", passwordNotVisible: "Zbog sigurnosti se lozinka ne prikazuje. Korisnik je treba spremiti u upravitelj lozinki ili na drugo sigurno mjesto.",
     usersLoadError: "Popis korisnika nije moguće učitati.", usersEmpty: "Još nema registriranih email računa.",
     supportButton: "Kontaktiraj podršku",
     supportOpened: "Razgovor je otvoren. Administracija će ti odgovoriti ovdje.", supportUnavailable: "Trenutno nije moguće otvoriti razgovor. Pokušaj kasnije."
@@ -66,7 +66,7 @@ const authText = {
     contactReply: "Write a reply…",
     contactClosed: "The administration has closed this conversation.",
     usersNav: "Users", usersTitle: "Email users", usersSubtitle: "Accounts registered with an email address.",
-    userCreated: "Account created", userDetails: "User details", passwordNotVisible: "Passwords are stored as non-reversible hashes and cannot be viewed. Users can set a new password with a reset link.",
+    userCreated: "Account created", userDetails: "User details", passwordNotVisible: "For security, the password is not displayed. The user should save it in a password manager or another secure place.",
     usersLoadError: "Could not load the user list.", usersEmpty: "No email accounts have registered yet.",
     supportButton: "Contact support",
     supportOpened: "Conversation opened. The administration will reply here.", supportUnavailable: "Could not open a conversation right now. Please try again later."
