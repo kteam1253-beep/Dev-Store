@@ -24,6 +24,9 @@ const authText = {
     contactMessage: "Poruka", contactPlaceholder: "Opiši kako ti možemo pomoći…",
     contactSend: "Otvori razgovor", contactCancel: "Odustani", contactNav: "Kontaktiraj administraciju",
     contactNotice: "Razgovor ostaje otvoren dok ga administracija ne zatvori.",
+    contactAuthRequired: "Za privatni razgovor s administracijom prvo se prijavi u portal. Nakon prijave možeš otvoriti razgovor koji se prikazuje i ovdje i na Discordu.",
+    contactContinue: "Prijavi se i otvori razgovor",
+    supportButton: "Kontaktiraj podršku",
     supportOpened: "Razgovor je otvoren. Administracija će ti odgovoriti ovdje.", supportUnavailable: "Trenutno nije moguće otvoriti razgovor. Pokušaj kasnije."
   },
   en: {
@@ -45,6 +48,9 @@ const authText = {
     contactMessage: "Message", contactPlaceholder: "Tell us how we can help…",
     contactSend: "Open conversation", contactCancel: "Cancel", contactNav: "Contact administration",
     contactNotice: "The conversation stays open until the administration closes it.",
+    contactAuthRequired: "Sign in to the portal first to start a private conversation with the administration. After signing in, your conversation will be available here and on Discord.",
+    contactContinue: "Sign in to start a conversation",
+    supportButton: "Contact support",
     supportOpened: "Conversation opened. The administration will reply here.", supportUnavailable: "Could not open a conversation right now. Please try again later."
   }
 };
@@ -370,7 +376,16 @@ export default function MobilePortalPage() {
           {(forgotMode || resetToken) && <button type="button" onClick={() => { setForgotMode(false); setResetToken(""); setAuthError(""); setAuthErrorCode(""); setAuthNotice(""); window.history.replaceState(null, "", window.location.pathname); }} className="py-2 text-xs font-medium text-slate-400 hover:text-white">{text.back}</button>}
         </form>
         {!forgotMode && !resetToken && <p className="mt-4 text-center text-[10px] leading-5 text-slate-600">{text.savedInfo}</p>}
-        <div className="mt-5 border-t border-white/[0.06] pt-4 text-center text-[11px] text-slate-500">{text.support}: {text.supportLogin}</div>
+        <div className="mt-5 border-t border-white/[0.06] pt-4 text-center">
+          <button type="button" onClick={() => setSupportOpen(true)} className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold text-indigo-300 transition hover:bg-indigo-400/[0.08] hover:text-indigo-200"><MessageCircle size={15} />{text.supportButton}</button>
+        </div>
+        {supportOpen && <div className="fixed inset-0 z-[70] grid place-items-center bg-black/70 p-4 backdrop-blur-sm" onMouseDown={(event) => { if (event.target === event.currentTarget) setSupportOpen(false); }}>
+          <section role="dialog" aria-modal="true" aria-labelledby="guest-support-title" className="w-full max-w-md rounded-2xl border border-white/[0.09] bg-[#171a26] p-5 shadow-2xl">
+            <div className="mb-4 flex items-start gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl bg-indigo-400/10 text-indigo-300"><MessageCircle size={18} /></span><div className="min-w-0 flex-1"><h2 id="guest-support-title" className="font-semibold text-white">{text.contactTitle}</h2><p className="mt-1 text-xs leading-5 text-slate-400">{text.contactAuthRequired}</p><p className="mt-2 text-[11px] text-indigo-300/80">{text.contactNotice}</p></div><button type="button" onClick={() => setSupportOpen(false)} aria-label={text.contactCancel} className="rounded-lg px-2 py-1 text-slate-400 hover:bg-white/[0.05]">×</button></div>
+            <a href={api.defaults.baseURL + "/api/auth/discord/mobile"} className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-indigo-500 px-4 text-sm font-semibold text-white transition hover:bg-indigo-400"><Shield size={16} />{text.contactContinue}</a>
+            <button type="button" onClick={() => { setSupportOpen(false); setForgotMode(false); setResetToken(""); setEmailMode("login"); setAuthError(""); setAuthErrorCode(""); window.history.replaceState(null, "", window.location.pathname); }} className="mt-2 w-full rounded-xl px-4 py-2.5 text-xs font-medium text-slate-400 transition hover:bg-white/[0.04] hover:text-white">{text.signIn}</button>
+          </section>
+        </div>}
       </div>
     </div>
   );
