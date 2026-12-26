@@ -31,6 +31,11 @@ export default function MobilePortalPage() {
   const [password, setPassword] = useState("");
   const [authError, setAuthError] = useState("");
   const [authLoading, setAuthLoading] = useState(false);
+  const [authNotice, setAuthNotice] = useState("");
+  const [forgotMode, setForgotMode] = useState(false);
+  const [resetToken, setResetToken] = useState(() => new URLSearchParams(window.location.search).get("reset") || "");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [rememberMe, setRememberMe] = useState(true);
 
   const loadPortal = useCallback(async (silent = false) => {
     if (!silent) setBusy(true);
@@ -159,8 +164,25 @@ export default function MobilePortalPage() {
     event.preventDefault();
     setAuthLoading(true);
     setAuthError("");
+    setAuthNotice("");
     try {
-      await api.post(`/api/auth/${emailMode === "register" ? "register" : "login"}`, { email, password });
+      if (forgotMode) {
+        const response = await api.post("/api/auth/forgot-password", { email });
+        setAuthNotice(response.data.message);
+        return;
+      }
+      if (resetToken) {
+        if (password !== confirmPassword) throw new Error("Lozinke se ne podudaraju.");
+        await api.post("/api/auth/reset-password", { token: resetToken, password, rememberMe });
+        setResetToken("");
+        window.history.replaceState(null, "", window.location.pathname);
+        setPassword("");
+        setConfirmPassword("");
+        setAuthNotice("Lozinka je promijenjena. Prijavljen si.");
+        await loadPortal();
+        return;
+      }
+      await api.post(`/api/auth/${emailMode === "register" ? "register" : "login"}`, { email, password, rememberMe });
       await loadPortal();
     } catch (error) {
       setAuthError(error.response?.data?.message || "Prijava nije uspjela. Pokušaj ponovo.");
@@ -186,8 +208,55 @@ export default function MobilePortalPage() {
   };
 
   if (busy) return <div className="min-h-screen bg-[#0b0d13] px-5 py-20 text-slate-400"><div className="mx-auto grid max-w-sm justify-items-center gap-3"><LoaderCircle className="animate-spin text-indigo-300" /><p>Učitavam Discord portal…</p></div></div>;
-  if (!data) return <div className="relative grid min-h-screen place-items-center overflow-hidden bg-[#0b0d13] px-5 py-10 text-white"><div className="absolute -top-32 h-96 w-96 rounded-full bg-indigo-600/20 blur-3xl" /><div className="relative w-full max-w-md rounded-3xl border border-white/[0.08] bg-[#151824] p-6 shadow-2xl sm:p-8"><div className="text-center"><span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-indigo-500/15 text-indigo-300"><LifeBuoy size={26} /></span><h1 className="mt-4 text-2xl font-semibold">DevCore portal</h1><p className="mt-2 text-sm leading-6 text-slate-400">Prijavi se Discordom ili koristi email račun za usluge i podršku.</p></div>{failed && <p className="mt-4 rounded-xl border border-rose-400/15 bg-rose-400/[0.06] p-3 text-xs leading-5 text-rose-200">{failureMessage} Ako se radi o grešci servera, provjeri da je bot online i da ima Server Members Intent.</p>}<a href={api.defaults.baseURL + "/api/auth/discord/mobile"} className="mt-5 flex h-12 items-center justify-center gap-2 rounded-xl bg-[#5865f2] px-4 text-sm font-semibold transition hover:bg-[#4752c4]"><Shield size={17} /> Nastavi s Discordom</a><div className="my-5 flex items-center gap-3 text-[10px] uppercase tracking-widest text-slate-600"><span className="h-px flex-1 bg-white/[0.07]" />ili emailom<span className="h-px flex-1 bg-white/[0.07]" /></div><div className="grid grid-cols-2 rounded-xl bg-[#0d0f17] p-1"><button type="button" onClick={() => { setEmailMode("login"); setAuthError(""); }} className={emailMode === "login" ? "rounded-lg py-2.5 text-xs font-semibold text-white bg-white/[0.08]" : "rounded-lg py-2.5 text-xs font-semibold text-slate-500"}>Prijava</button><button type="button" onClick={() => { setEmailMode("register"); setAuthError(""); }} className={emailMode === "register" ? "rounded-lg py-2.5 text-xs font-semibold text-white bg-white/[0.08]" : "rounded-lg py-2.5 text-xs font-semibold text-slate-500"}>Registracija</button></div><form onSubmit={submitEmailAuth} className="mt-4 grid gap-3"><label className="grid gap-1.5 text-xs font-medium text-slate-400">Email<div className="flex h-11 items-center gap-2 rounded-xl border border-white/[0.08] bg-[#0d0f17] px-3 focus-within:border-indigo-400/40"><Mail size={15} className="text-slate-600" /><input type="email" autoComplete="email" required maxLength={254} value={email} onChange={(event) => setEmail(event.target.value)} placeholder="ime@primjer.com" className="min-w-0 flex-1 bg-transparent text-sm text-white outline-none placeholder:text-slate-600" /></div></label><label className="grid gap-1.5 text-xs font-medium text-slate-400">Lozinka<div className="flex h-11 items-center gap-2 rounded-xl border border-white/[0.08] bg-[#0d0f17] px-3 focus-within:border-indigo-400/40"><LockKeyhole size={15} className="text-slate-600" /><input type="password" autoComplete={emailMode === "register" ? "new-password" : "current-password"} required minLength={emailMode === "register" ? 10 : 1} maxLength={128} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Najmanje 10 znakova" className="min-w-0 flex-1 bg-transparent text-sm text-white outline-none placeholder:text-slate-600" /></div></label>{authError && <p className="rounded-xl border border-rose-400/15 bg-rose-400/[0.06] p-3 text-xs text-rose-200">{authError}</p>}<button disabled={authLoading} className="mt-1 flex h-11 items-center justify-center gap-2 rounded-xl bg-indigo-500 text-sm font-semibold text-white transition hover:bg-indigo-400 disabled:opacity-50">{authLoading && <LoaderCircle size={16} className="animate-spin" />}{emailMode === "register" ? "Kreiraj račun" : "Prijavi se emailom"}</button></form><p className="mt-4 text-center text-[10px] leading-5 text-slate-600">Prijava ostaje aktivna do 30 dana. Email računi imaju pristup člana; administratorske ovlasti određuju Discord role.</p></div></div>;
-  const openCount = data.tickets.filter((ticket) => ticket.status === "OPEN").length;
+  if (!data) return (
+    <div className="relative grid min-h-screen place-items-center overflow-hidden bg-[#0b0d13] px-5 py-10 text-white">
+      <div className="absolute -top-32 h-96 w-96 rounded-full bg-indigo-600/20 blur-3xl" />
+      <div className="relative w-full max-w-md rounded-3xl border border-white/[0.08] bg-[#151824] p-6 shadow-2xl sm:p-8">
+        <div className="text-center">
+          <span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-indigo-500/15 text-indigo-300"><LifeBuoy size={26} /></span>
+          <h1 className="mt-4 text-2xl font-semibold">{resetToken ? "Nova lozinka" : forgotMode ? "Reset lozinke" : "DevCore portal"}</h1>
+          <p className="mt-2 text-sm leading-6 text-slate-400">{resetToken ? "Postavi novu lozinku za svoj račun." : forgotMode ? "Upiši email i poslat ćemo ti link za postavljanje nove lozinke." : "Prijavi se Discordom ili koristi email račun za usluge i podršku."}</p>
+        </div>
+        {!resetToken && !forgotMode && <>
+          {failed && <p className="mt-4 rounded-xl border border-rose-400/15 bg-rose-400/[0.06] p-3 text-xs leading-5 text-rose-200">{failureMessage} Ako se radi o grešci servera, provjeri da je bot online i da ima Server Members Intent.</p>}
+          <a href={api.defaults.baseURL + "/api/auth/discord/mobile"} className="mt-5 flex h-12 items-center justify-center gap-2 rounded-xl bg-[#5865f2] px-4 text-sm font-semibold transition hover:bg-[#4752c4]"><Shield size={17} /> Nastavi s Discordom</a>
+          <div className="my-5 flex items-center gap-3 text-[10px] uppercase tracking-widest text-slate-600"><span className="h-px flex-1 bg-white/[0.07]" />ili emailom<span className="h-px flex-1 bg-white/[0.07]" /></div>
+          <div className="grid grid-cols-2 rounded-xl bg-[#0d0f17] p-1">
+            <button type="button" onClick={() => { setEmailMode("login"); setForgotMode(false); setAuthError(""); setAuthNotice(""); }} className={emailMode === "login" ? "rounded-lg py-2.5 text-xs font-semibold text-white bg-white/[0.08]" : "rounded-lg py-2.5 text-xs font-semibold text-slate-500"}>Prijava</button>
+            <button type="button" onClick={() => { setEmailMode("register"); setForgotMode(false); setAuthError(""); setAuthNotice(""); }} className={emailMode === "register" ? "rounded-lg py-2.5 text-xs font-semibold text-white bg-white/[0.08]" : "rounded-lg py-2.5 text-xs font-semibold text-slate-500"}>Registracija</button>
+          </div>
+        </>}
+        {failed && (resetToken || forgotMode) && <p className="mt-4 rounded-xl border border-rose-400/15 bg-rose-400/[0.06] p-3 text-xs leading-5 text-rose-200">{failureMessage}</p>}
+        <form onSubmit={submitEmailAuth} className="mt-4 grid gap-3">
+          {!resetToken && <label className="grid gap-1.5 text-xs font-medium text-slate-400">Email
+            <div className="flex h-11 items-center gap-2 rounded-xl border border-white/[0.08] bg-[#0d0f17] px-3 focus-within:border-indigo-400/40">
+              <Mail size={15} className="text-slate-600" />
+              <input name="username" type="email" autoComplete="username" required maxLength={254} value={email} onChange={(event) => setEmail(event.target.value)} placeholder="ime@primjer.com" className="min-w-0 flex-1 bg-transparent text-sm text-white outline-none placeholder:text-slate-600" />
+            </div>
+          </label>}
+          {!forgotMode && <label className="grid gap-1.5 text-xs font-medium text-slate-400">{resetToken ? "Nova lozinka" : "Lozinka"}
+            <div className="flex h-11 items-center gap-2 rounded-xl border border-white/[0.08] bg-[#0d0f17] px-3 focus-within:border-indigo-400/40">
+              <LockKeyhole size={15} className="text-slate-600" />
+              <input name="password" type="password" autoComplete={resetToken || emailMode === "register" ? "new-password" : "current-password"} required minLength={10} maxLength={128} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Najmanje 10 znakova" className="min-w-0 flex-1 bg-transparent text-sm text-white outline-none placeholder:text-slate-600" />
+            </div>
+          </label>}
+          {resetToken && <label className="grid gap-1.5 text-xs font-medium text-slate-400">Ponovi novu lozinku
+            <div className="flex h-11 items-center gap-2 rounded-xl border border-white/[0.08] bg-[#0d0f17] px-3 focus-within:border-indigo-400/40">
+              <LockKeyhole size={15} className="text-slate-600" />
+              <input name="confirm-password" type="password" autoComplete="new-password" required minLength={10} maxLength={128} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} placeholder="Ponovi novu lozinku" className="min-w-0 flex-1 bg-transparent text-sm text-white outline-none placeholder:text-slate-600" />
+            </div>
+          </label>}
+          {!forgotMode && !resetToken && <label className="flex items-center gap-2 py-1 text-xs text-slate-400"><input type="checkbox" checked={rememberMe} onChange={(event) => setRememberMe(event.target.checked)} className="h-4 w-4 accent-indigo-500" />Zapamti me na ovom uređaju</label>}
+          {authError && <p className="rounded-xl border border-rose-400/15 bg-rose-400/[0.06] p-3 text-xs text-rose-200">{authError}</p>}
+          {authNotice && <p className="rounded-xl border border-emerald-400/15 bg-emerald-400/[0.06] p-3 text-xs leading-5 text-emerald-200">{authNotice}</p>}
+          <button disabled={authLoading} className="mt-1 flex h-11 items-center justify-center gap-2 rounded-xl bg-indigo-500 text-sm font-semibold text-white transition hover:bg-indigo-400 disabled:opacity-50">{authLoading && <LoaderCircle size={16} className="animate-spin" />}{resetToken ? "Spremi novu lozinku" : forgotMode ? "Pošalji reset link" : emailMode === "register" ? "Kreiraj račun" : "Prijavi se emailom"}</button>
+          {!forgotMode && !resetToken && emailMode === "login" && <button type="button" onClick={() => { setForgotMode(true); setAuthError(""); setAuthNotice(""); }} className="py-2 text-xs font-medium text-indigo-300 hover:text-indigo-200">Zaboravljena lozinka?</button>}
+          {(forgotMode || resetToken) && <button type="button" onClick={() => { setForgotMode(false); setResetToken(""); setAuthError(""); setAuthNotice(""); window.history.replaceState(null, "", window.location.pathname); }} className="py-2 text-xs font-medium text-slate-400 hover:text-white">Natrag na prijavu</button>}
+        </form>
+        {!forgotMode && !resetToken && <p className="mt-4 text-center text-[10px] leading-5 text-slate-600">Preglednik može ponuditi spremanje emaila i lozinke. Opcija „Zapamti me” čuva prijavu 30 dana.</p>}
+      </div>
+    </div>
+  );  const openCount = data.tickets.filter((ticket) => ticket.status === "OPEN").length;
   const appHeader = <header className="sticky top-0 z-30 border-b border-white/[0.06] bg-[#0b0d13]/90 px-4 pb-3 pt-[max(12px,env(safe-area-inset-top))] backdrop-blur-xl"><div className="mx-auto flex max-w-6xl items-center gap-2 sm:gap-3"><button type="button" onClick={() => setMenuOpen(true)} aria-label="Otvori navigaciju" aria-expanded={menuOpen} className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-white/[0.07] bg-white/[0.025] text-slate-300 transition hover:border-indigo-300/20 hover:bg-indigo-400/10 hover:text-white"><Menu size={20} /></button><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-indigo-500/15 text-indigo-300"><LifeBuoy size={20} /></span><div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold text-white">{data.guild.name}</p><p className="text-[11px] text-slate-500">Customer portal</p></div><span className={`hidden rounded-full px-2.5 py-1 text-[10px] font-semibold sm:inline-flex ${role === "OWNER" ? "bg-amber-400/10 text-amber-300" : role === "ASSISTANT" ? "bg-violet-400/10 text-violet-300" : "bg-indigo-400/10 text-indigo-300"}`}>{roleLabels[role]}</span>{!installed && <button type="button" onClick={installApp} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-indigo-300/15 bg-indigo-400/[0.07] px-2.5 text-[11px] font-semibold text-indigo-200 transition hover:bg-indigo-400/[0.13] sm:px-3 sm:text-xs"><Download size={15} /><span>Preuzmi aplikaciju</span></button>}<button type="button" onClick={logout} className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-slate-500 hover:bg-white/5 hover:text-white" aria-label="Odjava"><LogOut size={17} /></button></div></header>;
 
   return <div className="min-h-screen bg-[#0b0d13] pb-[max(24px,env(safe-area-inset-bottom))] text-slate-100">

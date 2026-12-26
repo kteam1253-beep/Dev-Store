@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import bcrypt from "bcryptjs";
 import rateLimit from "express-rate-limit";
 import { z } from "zod";
@@ -40,10 +40,24 @@ const cookieOptions = {
   secure: isProduction,
   maxAge: 30 * 24 * 60 * 60 * 1000
 };
+const setSessionCookie = (res, user, rememberMe = true) => {
+  const options = { ...cookieOptions };
+  if (!rememberMe) delete options.maxAge;
+  res.cookie("token", signJwt(user, rememberMe ? "30d" : "1d"), options);
+};
 
 const emailCredentials = z.object({
   email: z.string().trim().email().max(254).transform((email) => email.toLowerCase()),
-  password: z.string().min(10).max(128)
+  password: z.string().min(10).max(128),
+  rememberMe: z.boolean().optional().default(false)
+});
+const emailOnly = z.object({
+  email: z.string().trim().email().max(254).transform((email) => email.toLowerCase())
+});
+const resetPasswordInput = z.object({
+  token: z.string().regex(/^[a-f0-9]{64}$/),
+  password: z.string().min(10).max(128),
+  rememberMe: z.boolean().optional().default(false)
 });
 const emailAuthLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -54,23 +68,83 @@ const emailAuthLimiter = rateLimit({
 });
 
 authRouter.post("/register", emailAuthLimiter, validateBody(emailCredentials), asyncHandler(async (req, res) => {
-  const { email, password } = req.body;
+  const { email, password, rememberMe } = req.body;
   const existing = await prisma.user.findUnique({ where: { email } });
   if (existing) throw new HttpError(409, "An account with this email already exists. Sign in instead.");
 
   const passwordHash = await bcrypt.hash(password, 12);
   const username = email.slice(0, email.indexOf("@")).slice(0, 80) || "Korisnik";
   const user = await prisma.user.create({ data: { email, passwordHash, username } });
-  res.cookie("token", signJwt(user), cookieOptions);
+  setSessionCookie(res, user, rememberMe);
   res.status(201).json({ ok: true });
 }));
 
 authRouter.post("/login", emailAuthLimiter, validateBody(emailCredentials), asyncHandler(async (req, res) => {
-  const { email, password } = req.body;
+  const { email, password, rememberMe } = req.body;
   const user = await prisma.user.findUnique({ where: { email } });
   const valid = user?.passwordHash ? await bcrypt.compare(password, user.passwordHash) : false;
   if (!valid) throw new HttpError(401, "Email or password is incorrect.");
-  res.cookie("token", signJwt(user), cookieOptions);
+  setSessionCookie(res, user, rememberMe);
+  res.json({ ok: true });
+}));
+
+authRouter.post("/forgot-password", emailAuthLimiter, validateBody(emailOnly), asyncHandler(async (req, res) => {
+  if (!env.RESEND_API_KEY || !env.EMAIL_FROM) {
+    throw new HttpError(503, "Password recovery is not configured yet. Contact support or configure the email service.");
+  }
+
+  const user = await prisma.user.findUnique({ where: { email: req.body.email } });
+  if (user?.passwordHash) {
+    const rawToken = randomBytes(32).toString("hex");
+    const tokenHash = createHash("sha256").update(rawToken).digest("hex");
+    await prisma.passwordResetToken.deleteMany({ where: { userId: user.id } });
+    await prisma.passwordResetToken.create({
+      data: { tokenHash, userId: user.id, expiresAt: new Date(Date.now() + 30 * 60 * 1000) }
+    });
+
+    const resetUrl = new URL("/app", env.CLIENT_URL);
+    resetUrl.searchParams.set("reset", rawToken);
+    const emailResponse = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        from: env.EMAIL_FROM,
+        to: [user.email],
+        subject: "Resetiraj DevCore lozinku",
+        html: `<div style="font-family:Arial,sans-serif;line-height:1.6;color:#171923"><h2>Reset lozinke</h2><p>Primili smo zahtjev za novu lozinku za DevCore portal.</p><p><a href="${resetUrl.toString()}" style="display:inline-block;padding:12px 18px;background:#5865f2;color:#fff;text-decoration:none;border-radius:8px">Postavi novu lozinku</a></p><p>Link vrijedi 30 minuta i može se iskoristiti samo jednom. Ako nisi tražio/la reset, zanemari ovu poruku.</p></div>`,
+        text: `Otvori ovaj link za postavljanje nove DevCore lozinke (vrijedi 30 minuta): ${resetUrl.toString()}`
+      })
+    });
+    if (!emailResponse.ok) {
+      await prisma.passwordResetToken.deleteMany({ where: { userId: user.id, tokenHash } });
+      console.error("Password reset email failed with status", emailResponse.status);
+      throw new HttpError(502, "Email se nije mogao poslati. Pokušaj ponovo kasnije.");
+    }
+  }
+
+  res.json({ ok: true, message: "Ako račun postoji, poslan je link za promjenu lozinke." });
+}));
+
+authRouter.post("/reset-password", emailAuthLimiter, validateBody(resetPasswordInput), asyncHandler(async (req, res) => {
+  const { token, password, rememberMe } = req.body;
+  const tokenHash = createHash("sha256").update(token).digest("hex");
+  const reset = await prisma.passwordResetToken.findFirst({
+    where: { tokenHash, expiresAt: { gt: new Date() } },
+    include: { user: true }
+  });
+  if (!reset?.user.passwordHash) throw new HttpError(400, "Reset link is invalid or has expired. Request a new one.");
+
+  const passwordHash = await bcrypt.hash(password, 12);
+  const user = await prisma.$transaction(async (transaction) => {
+    const consumed = await transaction.passwordResetToken.deleteMany({
+      where: { id: reset.id, expiresAt: { gt: new Date() } }
+    });
+    if (!consumed.count) throw new HttpError(400, "Reset link is invalid or has expired. Request a new one.");
+    await transaction.user.update({ where: { id: reset.userId }, data: { passwordHash } });
+    await transaction.passwordResetToken.deleteMany({ where: { userId: reset.userId } });
+    return transaction.user.findUnique({ where: { id: reset.userId } });
+  });
+  setSessionCookie(res, user, rememberMe);
   res.json({ ok: true });
 }));
 

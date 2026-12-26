@@ -3,8 +3,8 @@ import { env } from "../config/env.js";
 import { prisma } from "../config/prisma.js";
 import { HttpError } from "../utils/http.js";
 
-export const signJwt = (user) =>
-  jwt.sign({ sub: user.id, discordId: user.discordId }, env.JWT_SECRET, { expiresIn: "30d" });
+export const signJwt = (user, expiresIn = "30d") =>
+  jwt.sign({ sub: user.id, discordId: user.discordId }, env.JWT_SECRET, { expiresIn });
 
 export const requireAuth = async (req, _res, next) => {
   try {
