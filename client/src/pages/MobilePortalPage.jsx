@@ -18,7 +18,10 @@ const authText = {
     invalidReset: "Reset link nije valjan ili je istekao. Zatraži novi link.", passwordMismatch: "Lozinke se ne podudaraju.",
     changed: "Lozinka je promijenjena. Prijavljen si.", genericError: "Prijava nije uspjela. Pokušaj ponovo.",
     savedInfo: "Preglednik može ponuditi spremanje emaila i lozinke. Opcija „Zapamti me” čuva prijavu 30 dana.",
-    support: "Podrška", serverHint: "Ako se radi o grešci servera, provjeri da je bot online i da ima Server Members Intent."
+    support: "Podrška", serverHint: "Ako se radi o grešci servera, provjeri da je bot online i da ima Server Members Intent.",
+    contactTitle: "Kontaktiraj podršku", contactIntro: "Sastavi poruku za DevCore podršku.", contactTo: "Primatelj",
+    contactSubject: "Predmet", contactMessage: "Poruka", contactPlaceholder: "Opiši kako ti možemo pomoći…",
+    contactDefaultSubject: "Upit za DevCore podršku", contactSend: "Otvori email za slanje", contactCancel: "Odustani"
   },
   en: {
     title: "DevCore portal", newPassword: "New password", forgotTitle: "Password recovery",
@@ -33,7 +36,10 @@ const authText = {
     invalidReset: "This reset link is invalid or has expired. Request a new one.", passwordMismatch: "The passwords do not match.",
     changed: "Password changed. You are signed in.", genericError: "Sign in failed. Please try again.",
     savedInfo: "Your browser may offer to save your email and password. Remember me keeps you signed in for 30 days.",
-    support: "Support", serverHint: "If this is a server error, check that the bot is online and has the Server Members Intent."
+    support: "Support", serverHint: "If this is a server error, check that the bot is online and has the Server Members Intent.",
+    contactTitle: "Contact support", contactIntro: "Write a message to DevCore support.", contactTo: "To",
+    contactSubject: "Subject", contactMessage: "Message", contactPlaceholder: "Tell us how we can help…",
+    contactDefaultSubject: "DevCore support request", contactSend: "Open email to send", contactCancel: "Cancel"
   }
 };
 
@@ -70,6 +76,9 @@ export default function MobilePortalPage() {
   const [resetToken, setResetToken] = useState(() => new URLSearchParams(window.location.search).get("reset") || "");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [rememberMe, setRememberMe] = useState(true);
+  const [supportOpen, setSupportOpen] = useState(false);
+  const [supportSubject, setSupportSubject] = useState("");
+  const [supportMessage, setSupportMessage] = useState("");
   const [language, setLanguage] = useState(() => {
     const saved = window.localStorage.getItem("devcore-language");
     return saved === "en" || saved === "hr" ? saved : "hr";
@@ -252,6 +261,15 @@ export default function MobilePortalPage() {
     }
   };
 
+  const openSupportEmail = (event) => {
+    event.preventDefault();
+    const subject = supportSubject.trim() || text.contactDefaultSubject;
+    const body = [supportMessage.trim(), email ? `${text.email}: ${email}` : ""].filter(Boolean).join("\n\n");
+    const mailto = `mailto:devcorestudio28@gmail.com?${new URLSearchParams({ subject, body })}`;
+    window.open(mailto, "_blank", "noopener,noreferrer");
+    setSupportOpen(false);
+  };
+
   const installApp = async () => {
     if (installed) {
       toast("Aplikacija je već instalirana.");
@@ -314,15 +332,26 @@ export default function MobilePortalPage() {
             </div>
           </label>}
           {!forgotMode && !resetToken && <label className="flex items-center gap-2 py-1 text-xs text-slate-400"><input type="checkbox" checked={rememberMe} onChange={(event) => setRememberMe(event.target.checked)} className="h-4 w-4 accent-indigo-500" />{text.remember}</label>}
-          {displayedAuthError && <p className="rounded-xl border border-rose-400/15 bg-rose-400/[0.06] p-3 text-xs leading-5 text-rose-200">{displayedAuthError}{authErrorCode === "EMAIL_NOT_CONFIGURED" && <span className="mt-1 block"><a className="underline underline-offset-2" href="mailto:devcorestudio28@gmail.com">devcorestudio28@gmail.com</a></span>}</p>}
+          {displayedAuthError && <p className="rounded-xl border border-rose-400/15 bg-rose-400/[0.06] p-3 text-xs leading-5 text-rose-200">{displayedAuthError}{authErrorCode === "EMAIL_NOT_CONFIGURED" && <span className="mt-1 block"><button type="button" onClick={() => setSupportOpen(true)} className="underline underline-offset-2">devcorestudio28@gmail.com</button></span>}</p>}
           {authNotice && <p className="rounded-xl border border-emerald-400/15 bg-emerald-400/[0.06] p-3 text-xs leading-5 text-emerald-200">{authNotice}</p>}
           <button disabled={authLoading} className="mt-1 flex h-11 items-center justify-center gap-2 rounded-xl bg-indigo-500 text-sm font-semibold text-white transition hover:bg-indigo-400 disabled:opacity-50">{authLoading && <LoaderCircle size={16} className="animate-spin" />}{resetToken ? text.savePassword : forgotMode ? text.reset : emailMode === "register" ? text.createAccount : text.signIn}</button>
           {!forgotMode && !resetToken && emailMode === "login" && <button type="button" onClick={() => { setForgotMode(true); setAuthError(""); setAuthErrorCode(""); setAuthNotice(""); }} className="py-2 text-xs font-medium text-indigo-300 hover:text-indigo-200">{text.forgot}</button>}
           {(forgotMode || resetToken) && <button type="button" onClick={() => { setForgotMode(false); setResetToken(""); setAuthError(""); setAuthErrorCode(""); setAuthNotice(""); window.history.replaceState(null, "", window.location.pathname); }} className="py-2 text-xs font-medium text-slate-400 hover:text-white">{text.back}</button>}
         </form>
         {!forgotMode && !resetToken && <p className="mt-4 text-center text-[10px] leading-5 text-slate-600">{text.savedInfo}</p>}
-        <div className="mt-5 border-t border-white/[0.06] pt-4 text-center text-[11px] text-slate-500">{text.support}: <a className="text-indigo-300 hover:text-indigo-200" href="mailto:devcorestudio28@gmail.com">devcorestudio28@gmail.com</a></div>
+        <div className="mt-5 border-t border-white/[0.06] pt-4 text-center text-[11px] text-slate-500">{text.support}: <button type="button" onClick={() => setSupportOpen(true)} className="text-indigo-300 hover:text-indigo-200">devcorestudio28@gmail.com</button></div>
       </div>
+      {supportOpen && <div className="fixed inset-0 z-[70] grid place-items-center bg-black/70 p-4 backdrop-blur-sm" onMouseDown={(event) => { if (event.target === event.currentTarget) setSupportOpen(false); }}>
+        <form onSubmit={openSupportEmail} role="dialog" aria-modal="true" aria-labelledby="support-title" className="w-full max-w-md rounded-2xl border border-white/[0.09] bg-[#171a26] p-5 shadow-2xl">
+          <div className="mb-4 flex items-start gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl bg-indigo-400/10 text-indigo-300"><Mail size={18} /></span><div className="min-w-0 flex-1"><h2 id="support-title" className="font-semibold text-white">{text.contactTitle}</h2><p className="mt-1 text-xs leading-5 text-slate-400">{text.contactIntro}</p></div><button type="button" onClick={() => setSupportOpen(false)} aria-label={text.contactCancel} className="rounded-lg px-2 py-1 text-slate-400 hover:bg-white/[0.05]">×</button></div>
+          <div className="grid gap-3">
+            <label className="grid gap-1.5 text-xs text-slate-400">{text.contactTo}<div className="rounded-lg border border-white/[0.07] bg-[#0d0f17] px-3 py-2.5 text-sm text-slate-200">devcorestudio28@gmail.com</div></label>
+            <label className="grid gap-1.5 text-xs text-slate-400">{text.contactSubject}<input value={supportSubject} onChange={(event) => setSupportSubject(event.target.value)} maxLength={160} placeholder={text.contactDefaultSubject} className="h-10 rounded-lg border border-white/[0.07] bg-[#0d0f17] px-3 text-sm text-white outline-none focus:border-indigo-400/40" /></label>
+            <label className="grid gap-1.5 text-xs text-slate-400">{text.contactMessage}<textarea required value={supportMessage} onChange={(event) => setSupportMessage(event.target.value)} maxLength={4000} rows={5} placeholder={text.contactPlaceholder} className="resize-y rounded-lg border border-white/[0.07] bg-[#0d0f17] p-3 text-sm text-white outline-none placeholder:text-slate-600 focus:border-indigo-400/40" /></label>
+          </div>
+          <div className="mt-4 flex justify-end gap-2"><button type="button" onClick={() => setSupportOpen(false)} className="rounded-lg px-3 py-2 text-xs font-medium text-slate-400 hover:bg-white/[0.05]">{text.contactCancel}</button><button type="submit" className="rounded-lg bg-indigo-500 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-400">{text.contactSend}</button></div>
+        </form>
+      </div>}
     </div>
   );
 
