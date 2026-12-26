@@ -147,6 +147,17 @@ mobileRouter.get("/bootstrap", asyncHandler(async (req, res) => {
   });
 }));
 
+mobileRouter.get("/users", asyncHandler(async (req, res) => {
+  const access = await resolveMobileAccess(req.user);
+  if (access.role !== "OWNER") throw new HttpError(403, "Only the owner can view portal users.");
+  const users = await prisma.user.findMany({
+    where: { email: { not: null }, passwordHash: { not: null } },
+    orderBy: { createdAt: "desc" },
+    select: { id: true, email: true, username: true, createdAt: true }
+  });
+  res.json(users);
+}));
+
 mobileRouter.post("/tickets", validateBody(ticketInput), asyncHandler(async (req, res) => {
   const access = await resolveMobileAccess(req.user);
   if (!access.setting.ticketsEnabled) throw new HttpError(409, "Ticket system is currently unavailable.");
