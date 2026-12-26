@@ -13,6 +13,7 @@ mobileRouter.use(requireAuth);
 
 const ticketInput = z.object({ categoryId: z.string().min(1), details: z.string().max(2000).optional().or(z.literal("")) });
 const messageInput = z.object({ content: z.string().trim().min(1).max(2000) });
+const supportInput = z.object({ message: z.string().trim().min(1).max(4000) });
 
 const getTicket = async (access, ticketId) => {
   const ticket = await prisma.ticket.findFirst({ where: { id: ticketId, guildId: access.savedGuild.id } });
@@ -113,6 +114,65 @@ mobileRouter.post("/tickets", validateBody(ticketInput), asyncHandler(async (req
   res.status(201).json({ ...ticket, channelUrl: `https://discord.com/channels/${access.guild.id}/${channel.id}` });
 }));
 
+mobileRouter.post("/support", validateBody(supportInput), asyncHandler(async (req, res) => {
+  const access = await resolveMobileAccess(req.user);
+  if (!access.setting.ticketsEnabled) throw new HttpError(409, "Portal support is currently unavailable.");
+  const ownerWhere = access.user.discordId
+    ? { openerDiscordId: access.user.discordId }
+    : { openerUserId: access.user.id };
+  const existing = await prisma.ticket.findFirst({
+    where: { guildId: access.savedGuild.id, status: "OPEN", ...ownerWhere }
+  });
+  if (existing) throw new HttpError(409, "You already have an open conversation.", { ticketId: existing.id });
+
+  const staffRoleIds = [...new Set([
+    ...(Array.isArray(access.setting.ticketStaffRoleIds) ? access.setting.ticketStaffRoleIds.filter(Boolean) : []),
+    mobileRoleIds.owner,
+    mobileRoleIds.assistant
+  ])];
+  const username = access.member?.user.username || access.user.username;
+  const channel = await access.guild.channels.create({
+    name: `support-${username.toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/-+/g, "-").slice(0, 75)}`,
+    type: ChannelType.GuildText,
+    parent: access.setting.ticketCategoryId || undefined,
+    topic: `DEVCORE_TICKET owner:${access.user.discordId || ""} portaluser:${access.user.id} portalemail:${access.user.email || ""} category:support status:open`,
+    permissionOverwrites: [
+      { id: access.guild.id, deny: [PermissionFlagsBits.ViewChannel] },
+      ...(access.member ? [{ id: access.member.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory, PermissionFlagsBits.AttachFiles, PermissionFlagsBits.EmbedLinks] }] : []),
+      ...staffRoleIds.map((id) => ({ id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory, PermissionFlagsBits.AttachFiles, PermissionFlagsBits.EmbedLinks, PermissionFlagsBits.ManageMessages] })),
+      { id: access.client.user.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory, PermissionFlagsBits.AttachFiles, PermissionFlagsBits.EmbedLinks, PermissionFlagsBits.ManageChannels, PermissionFlagsBits.ManageMessages] }
+    ]
+  });
+
+  const ticket = await prisma.ticket.create({
+    data: {
+      guildId: access.savedGuild.id,
+      openerDiscordId: access.user.discordId,
+      openerUserId: access.user.discordId ? null : access.user.id,
+      channelId: channel.id,
+      subject: "Kontakt administracije"
+    }
+  });
+  const embed = new EmbedBuilder()
+    .setTitle("Novi razgovor s administracijom")
+    .setDescription(req.body.message)
+    .setColor(0x5865f2)
+    .addFields({
+      name: "Korisnik",
+      value: access.member ? `<@${access.member.id}>` : `${access.user.username} (${access.user.email})`,
+      inline: true
+    })
+    .setTimestamp();
+  await channel.send({
+    content: `${access.member ? `<@${access.member.id}> ` : ""}${staffRoleIds.map((id) => `<@&${id}>`).join(" ")}`,
+    embeds: [embed],
+    components: buildTicketButtons(),
+    allowedMentions: { users: access.member ? [access.member.id] : [], roles: staffRoleIds }
+  });
+
+  res.status(201).json({ ...ticket, channelUrl: `https://discord.com/channels/${access.guild.id}/${channel.id}` });
+}));
+
 mobileRouter.get("/tickets/:ticketId/messages", asyncHandler(async (req, res) => {
   const access = await resolveMobileAccess(req.user);
   const ticket = await getTicket(access, req.params.ticketId);
@@ -148,6 +208,7 @@ mobileRouter.post("/tickets/:ticketId/messages", validateBody(messageInput), asy
 
 mobileRouter.post("/tickets/:ticketId/close", asyncHandler(async (req, res) => {
   const access = await resolveMobileAccess(req.user);
+  if (!isMobileStaff(access)) throw new HttpError(403, "Only administration can close conversations.");
   const ticket = await getTicket(access, req.params.ticketId);
   if (ticket.status === "CLOSED") return res.json({ ...ticket, status: "CLOSED" });
   const channel = await access.guild.channels.fetch(ticket.channelId).catch(() => null);
