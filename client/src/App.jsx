@@ -56,7 +56,8 @@ export default function App() {
 
   useEffect(() => {
     const interceptorId = api.interceptors.response.use((response) => response, (error) => {
-      if (error.response?.status >= 500) {
+      // Portal sam prikazuje svoje greške (silent), na jeziku korisnika.
+      if (error.response?.status >= 500 && !error.config?.silent) {
         toast.error("Something went wrong on the server.", { id: "server-error" });
       }
       return Promise.reject(error);
@@ -65,7 +66,7 @@ export default function App() {
     return () => api.interceptors.response.eject(interceptorId);
   }, []);
 
-  if (loading) return <div className="grid min-h-screen place-items-center text-slate-300">Loading dashboard...</div>;
+  if (loading && window.location.pathname !== "/app") return <div className="grid min-h-screen place-items-center text-slate-300">Loading dashboard...</div>;
 
   return (
     <Routes>

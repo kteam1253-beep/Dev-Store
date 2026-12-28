@@ -13,22 +13,22 @@ export const resolveMobileAccess = async (user) => {
   try {
     client = getBotClient();
   } catch {
-    throw new HttpError(503, "Discord bot is still starting. Try again shortly.");
+    throw new HttpError(503, "Discord bot is still starting. Try again shortly.", { code: "PORTAL_STARTING" });
   }
 
   const roleIds = Object.values(mobileRoleIds);
   const guild = client.guilds.cache.find((candidate) => roleIds.some((roleId) => candidate.roles.cache.has(roleId)));
-  if (!guild) throw new HttpError(503, "The Discord server for the mobile portal is not connected to the bot.");
+  if (!guild) throw new HttpError(503, "The Discord server for the mobile portal is not connected to the bot.", { code: "PORTAL_STARTING" });
 
   const member = user.discordId
     ? await guild.members.fetch({ user: user.discordId, force: true }).catch(() => null)
     : null;
   let role = user.discordId ? null : "MEMBER";
-  if (user.discordId && !member) throw new HttpError(403, "Join the DevCore Discord server to use this portal.");
+  if (user.discordId && !member) throw new HttpError(403, "Join the DevCore Discord server to use this portal.", { code: "NOT_IN_SERVER" });
   if (member?.roles.cache.has(mobileRoleIds.owner)) role = "OWNER";
   else if (member?.roles.cache.has(mobileRoleIds.assistant)) role = "ASSISTANT";
   else if (member?.roles.cache.has(mobileRoleIds.member)) role = "MEMBER";
-  if (!role) throw new HttpError(403, "Your Discord account does not have a portal access role.");
+  if (!role) throw new HttpError(403, "Your Discord account does not have a portal access role.", { code: "NO_ROLE" });
 
   const savedGuild = await prisma.guild.upsert({
     where: { discordId: guild.id },

@@ -6,9 +6,8 @@
   "start_url": "/app",
   "scope": "/",
   "display": "standalone",
-  "orientation": "portrait",
-  "background_color": "#0b0d13",
-  "theme_color": "#0b0d13",
+  "background_color": "#0d0916",
+  "theme_color": "#0d0916",
   "icons": [
     { "src": "/app-icon-192.png?v=7065655", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
     { "src": "/app-icon-512.png?v=7065655", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
