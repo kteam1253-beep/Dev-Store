@@ -4,6 +4,7 @@ import { ArrowDown, FileText, ImagePlus, RotateCw, SendHorizontal, X } from "luc
 import { usePortal } from "./context.js";
 import { formatDay, formatTime, isSameDay, prepareImage } from "./helpers.js";
 import { errorText } from "./i18n.js";
+import { localizeSystemText } from "./serviceTranslations.js";
 import { Avatar, Button, EmptyState, IconButton, Notice, Sheet } from "./ui.jsx";
 import { RichText } from "./RichText.jsx";
 
@@ -29,15 +30,16 @@ const Attachment = ({ file, onOpen }) => {
 };
 
 const Message = ({ message, first, last, onOpenImage, pending, onRetry, onDiscard }) => {
-  const { t } = usePortal();
+  const { t, language, data } = usePortal();
   if (message.kind === "system") {
+    const localize = (value) => localizeSystemText(value, language, data?.services);
     return (
       <li className="p-system">
         {message.content && <RichText locale={t.locale}>{message.content}</RichText>}
         {message.embeds.map((embed, index) => (
           <div key={index}>
-            {embed.title && <p className="p-system-title">{embed.title}</p>}
-            {embed.description && <RichText locale={t.locale}>{embed.description}</RichText>}
+            {embed.title && <p className="p-system-title">{localize(embed.title)}</p>}
+            {embed.description && <RichText locale={t.locale}>{localize(embed.description)}</RichText>}
           </div>
         ))}
         {message.attachments.map((file) => <Attachment key={file.id} file={file} onOpen={onOpenImage} />)}
