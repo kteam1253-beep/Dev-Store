@@ -24,6 +24,7 @@ export const createApp = () => {
   app.use(morgan("combined"));
   app.use(securityMiddleware);
   app.use("/api/messages/send", express.json({ limit: "12mb" }));
+  app.use("/api/mobile/tickets", express.json({ limit: "6mb" }));
   app.use(express.json({ limit: "1mb" }));
   app.use(cookieParser(env.COOKIE_SECRET));
 

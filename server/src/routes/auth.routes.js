@@ -71,7 +71,7 @@ const emailAuthLimiter = rateLimit({
 authRouter.post("/register", emailAuthLimiter, validateBody(emailCredentials), asyncHandler(async (req, res) => {
   const { email, password, rememberMe } = req.body;
   const existing = await prisma.user.findUnique({ where: { email } });
-  if (existing) throw new HttpError(409, "An account with this email already exists. Sign in instead.");
+  if (existing) throw new HttpError(409, "An account with this email already exists. Sign in instead.", { code: "EMAIL_TAKEN" });
 
   const passwordHash = await bcrypt.hash(password, 12);
   const username = email.slice(0, email.indexOf("@")).slice(0, 80) || "Korisnik";
@@ -84,7 +84,7 @@ authRouter.post("/login", emailAuthLimiter, validateBody(emailCredentials), asyn
   const { email, password, rememberMe } = req.body;
   const user = await prisma.user.findUnique({ where: { email } });
   const valid = user?.passwordHash ? await bcrypt.compare(password, user.passwordHash) : false;
-  if (!valid) throw new HttpError(401, "Email or password is incorrect.");
+  if (!valid) throw new HttpError(401, "Email or password is incorrect.", { code: "BAD_CREDENTIALS" });
   setSessionCookie(res, user, rememberMe);
   res.json({ ok: true });
 }));

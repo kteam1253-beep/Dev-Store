@@ -23,7 +23,7 @@ ReactDOM.createRoot(document.getElementById("root")).render(
   <React.StrictMode>
     <BrowserRouter>
       <App />
-      <Toaster position="top-right" toastOptions={{ className: "toast" }} />
+      <Toaster position="top-right" containerStyle={{ top: "calc(16px + env(safe-area-inset-top))" }} toastOptions={{ className: "toast" }} />
     </BrowserRouter>
   </React.StrictMode>
 );

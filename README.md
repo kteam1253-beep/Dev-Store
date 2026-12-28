@@ -101,3 +101,5 @@ The role-based mobile portal is available at `/app` on the deployed service and 
 - `1510700556275159260` (Novi Član): service catalog and their own ticket conversations.
 
 The bot must be in the Discord server with **Server Members Intent** enabled in the Discord Developer Portal. Services shown in the mobile catalog come from the dashboard's ticket categories. Conversations use the same Discord ticket channels and database records as the bot.
+
+Portal code lives in `client/src/portal/` (screens, translations in `i18n.js`, styles in `portal.css`) and `server/src/services/portalTickets.js`. Messages sent from the portal are posted by the bot with a signature line (`**name · Portal:**` for customers, `**name · Tim:**` for staff); the portal reads that line to show the real author, so keep its format if you change the bot.

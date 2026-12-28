@@ -560,6 +560,23 @@ export const createBotClient = () => {
   });
 
   client.on("interactionCreate", handleInteraction);
+
+  // Svaka poruka u ticketu osvježava "zadnju aktivnost" po kojoj portal sortira razgovore i označava nepročitane.
+  client.on("messageCreate", async (message) => {
+    if (!isTicketChannel(message.channel)) return;
+    await prisma.ticket.updateMany({
+      where: { channelId: message.channel.id, status: "OPEN" },
+      data: { updatedAt: new Date() }
+    });
+  });
+
+  // Obrisan kanal znači zatvoren ticket, inače korisnik ne bi mogao otvoriti novi.
+  client.on("channelDelete", async (channel) => {
+    await prisma.ticket.updateMany({ where: { channelId: channel.id, status: "OPEN" }, data: { status: "CLOSED" } });
+  });
+
+  // Bez ovoga jedna neuspjela naredba (npr. /ban bez dozvole) ruši cijeli proces, uključujući portal.
+  client.on("error", (error) => console.error("Discord bot error:", error));
   return client;
 };
 
