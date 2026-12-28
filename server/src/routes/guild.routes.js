@@ -39,6 +39,9 @@ const settingsSchema = z.object({
     emoji: z.string().max(32).optional().or(z.literal("")),
     description: z.string().max(100).optional().or(z.literal("")),
     services: z.array(z.string().max(120)).max(12).optional(),
+    labelEn: z.string().max(100).optional(),
+    descriptionEn: z.string().max(100).optional(),
+    servicesEn: z.array(z.string().max(120)).max(12).optional(),
     categoryId: z.string().nullable().optional()
   })).max(25).optional(),
   verificationEnabled: z.boolean().optional(),

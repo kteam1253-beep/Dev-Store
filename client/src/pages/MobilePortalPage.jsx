@@ -6,6 +6,7 @@ import { api } from "../lib/api.js";
 import { useAppStore } from "../store/appStore.js";
 import { PortalContext } from "../portal/context.js";
 import { errorCode, translations } from "../portal/i18n.js";
+import { localizePortal } from "../portal/serviceTranslations.js";
 import { isUnread, readLanguage, readSeen, storage, writeSeen } from "../portal/helpers.js";
 import { Button } from "../portal/ui.jsx";
 import { AuthScreen } from "../portal/AuthScreen.jsx";
@@ -87,7 +88,7 @@ const useInstall = (t) => {
 export default function MobilePortalPage() {
   const [language, setLanguageState] = useState(readLanguage);
   const [theme, setThemeState] = useState(() => storage.get("devcore-theme", "system"));
-  const [data, setData] = useState(null);
+  const [rawData, setData] = useState(null);
   const [phase, setPhase] = useState("loading"); // loading | auth | blocked | ready
   const [blockedCode, setBlockedCode] = useState("");
   const [checking, setChecking] = useState(false);
@@ -97,6 +98,7 @@ export default function MobilePortalPage() {
   const [params, setParams] = useSearchParams();
   const setUser = useAppStore((state) => state.setUser);
   const t = translations[language];
+  const data = useMemo(() => localizePortal(rawData, language), [rawData, language]);
   const online = useOnline();
   const install = useInstall(t);
   usePortalChrome(theme, language);

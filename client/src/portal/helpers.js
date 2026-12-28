@@ -52,7 +52,7 @@ export const formatShort = (value, t) => {
 };
 
 export const ticketTitle = (ticket, t) =>
-  !ticket.subject || ticket.subject === "Kontakt administracije" ? t.tickets.support : ticket.subject;
+  !ticket.subject || ticket.subject === "Kontakt administracije" ? t.tickets.support : ticket.title || ticket.subject;
 
 export const openerName = (ticket, t) =>
   ticket.opener?.email || ticket.opener?.name || ticket.opener?.discordId || t.tickets.unknownUser;

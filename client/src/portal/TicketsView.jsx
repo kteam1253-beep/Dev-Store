@@ -13,7 +13,7 @@ import { Avatar, Button, EmptyState, IconButton, Notice, Segmented, Sheet } from
 const TicketRow = ({ ticket, active, onOpen }) => {
   const { t, data, seen, staff } = usePortal();
   const unread = !active && isUnread(ticket, seen);
-  const service = data.services.find((item) => item.label === ticket.subject);
+  const service = data.services.find((item) => item.sourceLabel === ticket.subject);
   const title = staff ? openerName(ticket, t) : ticketTitle(ticket, t);
   return (
     <li>
@@ -114,7 +114,7 @@ export const TicketsView = ({ activeId, onOpen, onBack, onBrowse, onContact }) =
 
   const matches = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase();
-    return (ticket) => !needle || [ticketTitle(ticket, t), ticket.opener?.name, ticket.opener?.email, ticket.opener?.discordId]
+    return (ticket) => !needle || [ticketTitle(ticket, t), ticket.subject, ticket.opener?.name, ticket.opener?.email, ticket.opener?.discordId]
       .some((value) => value?.toLocaleLowerCase().includes(needle));
   }, [query, t]);
 
